@@ -603,7 +603,36 @@ The posterior weight per class is also a diagnosis. ModelFit can recover silent 
 <li><b>Networks</b> run as ONNX graphs (ONNX Runtime Web: WebGPU when available, otherwise WebAssembly) with \(A_h\) and \(K_h\) built in the browser for the new array.</li>
 <li><b>Field.</b> On the dataset array at its own noise level, the input is the benchmark's exact noisy field. The browser then reproduces the Python metrics to within 0.002, the difference being the 8-bit storage of the true currents. For any other array the field is \(A\mathbf x\) from the voxel model plus white noise, which is mildly optimistic for every method alike.</li>
 </ul>
-<!--INV_ARRAYS-->
+<p><b>Array sweep</b> (test hearts 17–20, first beat of each scenario, noise 0.5 %; * = the dataset array with its exact forward model, all other columns use the voxel forward model). Correlation with the true currents (xy) ↑:</p>
+<table>
+<tr><th>Method</th><th>8×8 / 25 mm*</th><th>8×8 / 25 mm</th><th>4×4 / 40 mm</th><th>6×6 / 25 mm</th><th>12×12 / 15 mm</th><th>12×12 / 25 mm</th><th>8×8, standoff 35 mm</th><th>8×8, shifted 40 mm</th></tr>
+<tr><td>MNE</td><td>0.25</td><td>0.25</td><td>0.21</td><td>0.23</td><td>0.26</td><td>0.27</td><td>0.25</td><td>0.26</td></tr>
+<tr><td>wMNE</td><td>0.25</td><td>0.25</td><td>0.20</td><td>0.22</td><td>0.25</td><td>0.27</td><td>0.25</td><td>0.26</td></tr>
+<tr><td>LORETA</td><td>0.26</td><td>0.26</td><td>0.21</td><td>0.22</td><td>0.26</td><td>0.28</td><td>0.26</td><td>0.26</td></tr>
+<tr><td>sLORETA</td><td>0.22</td><td>0.22</td><td>0.16</td><td>0.17</td><td>0.21</td><td>0.24</td><td>0.23</td><td>0.22</td></tr>
+<tr><td>mne_unet (8×8-trained)</td><td><b>0.76</b></td><td><b>0.76</b></td><td>0.69</td><td>0.72</td><td><b>0.76</b></td><td>0.75</td><td>0.71</td><td><b>0.75</b></td></tr>
+<tr><td>unrolled (8×8-trained)</td><td>0.74</td><td>0.74</td><td>0.68</td><td>0.71</td><td>0.74</td><td>0.73</td><td>0.70</td><td>0.73</td></tr>
+<tr><td>mne_unet_ra</td><td>0.75</td><td>0.75</td><td><b>0.71</b></td><td><b>0.73</b></td><td>0.75</td><td><b>0.75</b></td><td><b>0.74</b></td><td>0.75</td></tr>
+<tr><td>unrolled_ra</td><td>0.72</td><td>0.72</td><td>0.67</td><td>0.69</td><td>0.72</td><td>0.72</td><td>0.71</td><td>0.71</td></tr>
+</table>
+<p>Energy-centroid error, mm ↓:</p>
+<table>
+<tr><th>Method</th><th>8×8 / 25 mm*</th><th>8×8 / 25 mm</th><th>4×4 / 40 mm</th><th>6×6 / 25 mm</th><th>12×12 / 15 mm</th><th>12×12 / 25 mm</th><th>8×8, standoff 35 mm</th><th>8×8, shifted 40 mm</th></tr>
+<tr><td>MNE</td><td>28.6</td><td>28.7</td><td>33.3</td><td>32.4</td><td>28.9</td><td>25.0</td><td>27.4</td><td>26.6</td></tr>
+<tr><td>wMNE</td><td>14.7</td><td>14.7</td><td>17.2</td><td>16.2</td><td>14.8</td><td>13.9</td><td>14.7</td><td>13.6</td></tr>
+<tr><td>LORETA</td><td>14.5</td><td>14.5</td><td>16.7</td><td>15.8</td><td>14.5</td><td>13.4</td><td>14.2</td><td>13.3</td></tr>
+<tr><td>sLORETA</td><td>15.9</td><td>15.8</td><td>24.3</td><td>22.8</td><td>16.3</td><td>12.6</td><td>14.7</td><td>17.7</td></tr>
+<tr><td>mne_unet (8×8-trained)</td><td><b>6.8</b></td><td><b>6.9</b></td><td>8.2</td><td>7.5</td><td>7.1</td><td>7.7</td><td>8.7</td><td>7.4</td></tr>
+<tr><td>unrolled (8×8-trained)</td><td>6.8</td><td>7.0</td><td>8.1</td><td>7.7</td><td>7.2</td><td>7.1</td><td><b>6.2</b></td><td>7.4</td></tr>
+<tr><td>mne_unet_ra</td><td>6.9</td><td>6.9</td><td>8.0</td><td><b>7.2</b></td><td><b>6.9</b></td><td><b>7.0</b></td><td>6.9</td><td>7.3</td></tr>
+<tr><td>unrolled_ra</td><td>7.0</td><td>7.0</td><td><b>7.7</b></td><td>7.4</td><td>7.0</td><td>7.1</td><td>7.1</td><td><b>7.2</b></td></tr>
+</table>
+<ul>
+<li><b>The voxel forward model is a fair stand-in.</b> On the dataset array it changes every score by at most 0.002 compared with the exact model, so the other columns are comparable.</li>
+<li><b>More sensors on the same aperture do not help.</b> Going from 8×8 at 25 mm to 12×12 at 15 mm (same 18 cm footprint) leaves every method unchanged. Covering more of the chest (12×12 at 25 mm) helps the linear methods a little. Shrinking the array (6×6, or 4×4 at 40 mm) costs 0.03–0.06 in correlation. The limit is what a single \(B_z\) plane can see, not sampling.</li>
+<li><b>The 8×8-trained networks already transfer.</b> Because they see the array only through \(A_h\) and \(K_h\), mne_unet and unrolled keep 0.68–0.76 correlation on every array, far above the linear methods' 0.16–0.28.</li>
+<li><b>Random-array training helps where the geometry changes most.</b> mne_unet_ra gains at 35 mm standoff (0.71 → 0.74, centroid error 8.7 → 6.9 mm) and on the 4×4 array, and costs 0.01 on the dataset array. unrolled_ra correlates slightly worse than unrolled almost everywhere (its centroid errors are similar): with the same training budget, spreading it over random arrays did not pay off for that architecture.</li>
+</ul>
 
 <p>The <b>Inverse</b> tab plays back the true and reconstructed currents side by side for every test heart, scenario and method, with the per-frame correlation and the input field. Reproduce with <code>cardiomag-inverse-data</code>, <code>cardiomag-inverse-bench</code>, <code>cardiomag-inverse-arrays</code> and <code>cardiomag-inverse-export</code> (see the README); training the four networks takes about 1.6 h on an Apple-silicon GPU.</p>
 
