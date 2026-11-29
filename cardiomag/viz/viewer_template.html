@@ -231,6 +231,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 <li><a href="#m-noise">Noise and acquisition model</a></li>
 <li><a href="#m-scen">Healthy and abnormal scenarios</a></li>
 <li><a href="#m-ml">Anomaly detection (ML)</a></li>
+<li><a href="#m-inverse">Inverse problem: reconstructing the currents</a></li>
 <li><a href="#m-measured">Measured recordings</a></li>
 <li><a href="#m-limits">Assumptions and limitations</a></li>
 </ol></nav>
@@ -378,10 +379,130 @@ i.e. \(h\) above the highest skin point under the array. Default centres for PTB
 <li><b>Threshold</b>: the 95th percentile of healthy validation scores (5 % false positives on simulated healthy). Metrics: AUROC, balanced accuracy, per-class detection rate, and the false-positive rate on the measured healthy recordings (sim-to-real check).</li>
 </ul>
 
-<h3 id="m-measured">13. Measured recordings</h3>
+<h3 id="m-inverse">13. Inverse problem: reconstructing the currents</h3>
+<p>The inverse problem asks for the current field inside the heart, given only the magnetic field measured by the array. The code is in <code>cardiomag/inverse/</code>. The benchmark is <code>cardiomag-inverse-bench</code>.</p>
+
+<h4>Problem and why it is hard</h4>
+<p>The sources are current dipoles \(\mathbf m_k(t)\) on a source grid. The measured field is linear in them:
+\[ \mathbf b(t) = A\,\mathbf x(t) + \boldsymbol\varepsilon_{\text{model}}(t) + \boldsymbol\varepsilon_{\text{noise}}(t),\qquad \mathbf x = (\mathbf m_1,\dots,\mathbf m_K)\in\mathbb R^{3K},\qquad A_{s,k} = \frac{\mu_0}{4\pi}\,\frac{(\mathbf r_s-\mathbf c_k)\times\hat{\mathbf n}_s}{\lvert\mathbf r_s-\mathbf c_k\rvert^3}. \]
+There are \(S = 64\) measurements against \(3K\approx 1{,}700\text{–}2{,}700\) unknowns, so many current fields fit the data equally well. Two effects make it worse than the count suggests:</p>
+<ul>
+<li><b>Silent sources.</b> For a normal-component array (\(\hat{\mathbf n}=\hat{\mathbf z}\)), \(A_{s,k}\cdot\hat{\mathbf z}=0\). Currents perpendicular to the chest produce no \(B_z\) anywhere (flat chest), so they can only come from a prior. Most metrics are therefore reported on the chest-parallel components \((x, y)\).</li>
+<li><b>Cancellation.</b> During the QRS, the summed magnitude of the voxel dipoles is about 15 times larger than their vector sum, because opposite walls and wavefronts cancel. Even noise-free, the best linear estimate (the projection of the truth onto the row space of \(A\)) explains only about 5 % of the voxel-level current energy. The resolvable content is the coarse-scale, net part.</li>
+</ul>
+
+<h4>Source space, ground truth and data</h4>
+<ul>
+<li><b>Source grid.</b> A fixed box of \(17\times14\times15\) voxels with 10 mm spacing, in the body frame (origin at the ventricular centroid), shared by every heart. Each heart's <i>source space</i> is its tissue voxels: those with at least 2 % myocardial volume, \(K_m\approx 570\text{–}900\). Anatomy is assumed known from imaging, as in clinical ECG imaging.</li>
+<li><b>Ground truth.</b> \(\mathbf x_k=\sum_{e\in k}\mathbf m_e\): the simulation's element dipoles (section 7) summed per voxel. This is a sparse linear map \(\mathbf x = M\,\mathbf V_m\).</li>
+<li><b>Data.</b> \(\mathbf b = W\mathbf V_m\) is computed from the full tetrahedral model, not from the grid. The grid model \(A\,\mathbf x\) differs from it by about 2.7 %, so methods are never tested on their own forward model (no "inverse crime").</li>
+<li><b>Benchmark set.</b>
+  <ul>
+  <li>Hearts and beats: 20 four-chamber hearts × 8 scenarios × 2 beats.</li>
+  <li>Array: an \(8\times8\) \(B_z\) grid with 25 mm pitch, centred at \((-20, 15)\) mm, 10 mm above the chest.</li>
+  <li>Time: −20 to 620 ms in 4 ms steps.</li>
+  <li>Split by heart: 01–12 train, 13–16 validation, 17–20 test.</li>
+  <li>Noise: white Gaussian, \(\sigma=\nu\max\lvert b\rvert\) with \(\nu\in\{0.5\%,\,2\%\}\), using the same noise realisation for every method.</li>
+  </ul></li>
+</ul>
+
+<h4>Physics-based methods</h4>
+<p><b>Tikhonov family.</b> These methods share one closed form: with a prior covariance \(C\),
+\[ \hat{\mathbf x}=\arg\min_{\mathbf x}\lVert A\mathbf x-\mathbf b\rVert^2+\lambda\,\mathbf x^\top C^{-1}\mathbf x = C A^\top\left(A C A^\top+\lambda I\right)^{-1}\mathbf b. \]
+\(\lambda\) is set by Morozov's discrepancy principle over the whole beat, \(\sum_t\lVert A\hat{\mathbf x}(t)-\mathbf b(t)\rVert^2 = S\,T\,\sigma^2\). It is solved by bisection in the eigenbasis of \(ACA^\top\).</p>
+<table>
+<tr><th>Method</th><th>Prior / estimator</th></tr>
+<tr><td>MNE</td><td>\(C=I\): the minimum-norm current. Biased toward superficial sources.</td></tr>
+<tr><td>wMNE</td><td>\(C=D^2\), \(D_k=\lVert A_k\rVert^{-\gamma}\) with \(\gamma=0.8\): depth weighting compensates the \(1/r^2\) fall-off.</td></tr>
+<tr><td>LORETA</td><td>\(C=\big(D\,(\mathcal L^\top\mathcal L+\epsilon I)\,D\big)^{-1}\). \(\mathcal L\) is the 6-neighbour graph Laplacian on the source space (\(\otimes I_3\)) and \(\epsilon = 10^{-2}\) relative: the smoothest weighted solution.</td></tr>
+<tr><td>sLORETA</td><td>The wMNE estimate standardised per voxel by its resolution block, \(\hat{\mathbf s}_k=R_{kk}^{-1/2}\hat{\mathbf x}_k\) with \(R=KA\). This is a localisation statistic; here it is rescaled to the best least-squares data fit so it can be compared with currents.</td></tr>
+<tr><td>LCMV</td><td>Unit-gain vector beamformer, \(\hat{\mathbf x}_k=(L_k^\top R_b^{-1}L_k)^{+}L_k^\top R_b^{-1}\mathbf b\). \(R_b\) is the beat's data covariance plus \(\sigma^2\) and 5 % diagonal loading.</td></tr>
+<tr><td>L21 (sparse)</td><td>\(\min\tfrac12\lVert AD\mathbf y-\mathbf b\rVert^2+\alpha\sum_k\lVert\mathbf y_k\rVert_2\), \(\mathbf x=D\mathbf y\), solved per frame with FISTA (250 iterations). \(\alpha\) is the largest value on a grid \(\alpha/\alpha_{\max}\in[0.01, 0.6]\) whose residual is at most \(\sqrt S\,\sigma\).</td></tr>
+<tr><td>ECD</td><td>One moving equivalent current dipole per frame: an exhaustive scan over voxels, with the moment fitted by least squares (rank 2, since \(z\) is silent).</td></tr>
+<tr><td>ModelFit</td><td>Model-based inversion: the electrophysiological simulator itself is the prior (see below).</td></tr>
+</table>
+<p><b>Model-based inversion (ModelFit).</b> With the anatomy known, the current is parameterised by the activation model (sections 3–5) rather than by free voxels:
+<ol>
+<li>Draw a library of 6 candidate beats \(\theta_j\) per scenario class from the simulator's parameter priors.</li>
+<li>Compute each candidate's voxel currents \(\mathbf x_j(t)=M\mathbf V_m^{(j)}(t)\) and its predicted field \(A\mathbf x_j\), using the grid gain rather than the exact model.</li>
+<li>Fit a time shift \(\tau\in[-16,16]\) ms and an amplitude \(a\ge 0\) to each candidate:
+\[ r_j=\min_{\tau,\,a}\sum_t\lVert\mathbf b(t)-a\,A\mathbf x_j(t-\tau)\rVert^2,\qquad w_j\propto\exp\!\Big(-\frac{r_j-r_{\min}}{2\sigma^2\kappa}\Big),\qquad \hat{\mathbf x}(t)=\sum_j w_j\,a_j\,\mathbf x_j(t-\tau_j). \]
+The tempering factor \(\kappa=200\) makes the weights tolerate model error.</li>
+</ol>
+The posterior weight per class is also a diagnosis. ModelFit can recover silent and cancelling currents, but only if the true heart lies in the simulator's model class. Here the test beats come from the same simulator family, so ModelFit's scores are an <i>upper bound</i>; with real hearts, model mismatch would dominate.</p>
+
+<h4>Machine-learning methods</h4>
+<p><b>Shared setup for all networks:</b></p>
+<ul>
+<li><b>Input and output.</b> Each takes one frame \(\mathbf b\in\mathbb R^{64}\) and outputs the current on the full grid. The output is masked to the heart's voxels.</li>
+<li><b>Normalisation.</b> The inverse of a linear forward model is 1-homogeneous, so each frame is normalised by its rms, \(s=\lVert\mathbf b\rVert/\sqrt S\). The network maps \(\mathbf b/s\mapsto\mathbf x/s\).</li>
+<li><b>Training.</b>
+  <ul>
+  <li>Data: simulated beats from hearts 01–12; every second active frame (about 12k frames).</li>
+  <li>Noise: drawn fresh for every batch, \(\nu\sim\text{log-uniform}[0.2\%, 5\%]\).</li>
+  <li>Optimiser: AdamW with a one-cycle learning-rate schedule (peak \(10^{-3}\)), 20 epochs.</li>
+  <li>Model selection: lowest validation error on hearts 13–16.</li>
+  </ul></li>
+</ul>
+<p><b>Loss.</b> All networks minimise the normalised data error. "Physics-informed" models add a data-consistency term with each heart's own gain \(A_h\):
+\[ \mathcal L=\frac{\lVert\hat{\mathbf x}-\mathbf x\rVert^2}{\lVert\mathbf x\rVert^2}+w_{\text{phys}}\,\frac{\lVert A_h\hat{\mathbf x}-\mathbf b\rVert^2}{\lVert\mathbf b\rVert^2}. \]</p>
+<table>
+<tr><th>Model</th><th>Architecture</th><th>Physics</th></tr>
+<tr><td>mlp</td><td>MLP \(64\to1024\to1024\to1024\to3K\) (GELU)</td><td>None. Anatomy enters only through the output mask.</td></tr>
+<tr><td>mlp_pi</td><td>Same MLP</td><td>Physics-informed loss, \(w_{\text{phys}}=1\)</td></tr>
+<tr><td>mne_unet</td><td>\(\mathbf x_0=K_h\mathbf b\) (wMNE, fixed \(\lambda=0.05\,\mathrm{tr}/S\)), then \(\hat{\mathbf x}=\mathbf x_0+\mathrm{UNet3D}([\mathbf x_0,\ A_h^\top\mathbf b,\ \text{mask}])\): a two-level 3D U-Net, width 32.</td><td>Per-heart linear inverse as input (learned post-processing)</td></tr>
+<tr><td>unrolled</td><td>Learned proximal gradient: \(\mathbf x_0=K_h\mathbf b\), then for \(k=1..3\): \(\mathbf x\leftarrow\mathbf x+\mathrm{CNN}_k\big([\mathbf x,\ \eta_k A_h^\top(A_h\mathbf x-\mathbf b),\ \text{mask}]\big)\). Each step is a 3D U-Net of width 16, and \(\eta_k\) is learned.</td><td>Forward operator inside the architecture, plus the physics-informed loss</td></tr>
+</table>
+<p>Because \(A_h\) and \(K_h\) are built from each test heart's own anatomy and sensor positions, the physics-informed models can adapt to unseen hearts. The plain MLP has to learn an average heart.</p>
+
+<h4>Metrics</h4>
+<p>Each metric compares \(\hat{\mathbf x}\) with \(\mathbf x\) on the source grid over the beat's active frames, where \(\lVert\mathbf x(t)\rVert\) exceeds 1 % of the peak. Frame averages are weighted by the true energy \(\lVert\mathbf x(t)\rVert^2\).</p>
+<table>
+<tr><th>Metric</th><th>Definition</th></tr>
+<tr><td>Relative error</td><td>\(\lVert\hat X-X\rVert_F/\lVert X\rVert_F\), on all components and on the chest-parallel \((x,y)\) part.</td></tr>
+<tr><td>Field correlation</td><td>\(\langle\hat X,X\rangle/(\lVert\hat X\rVert\lVert X\rVert)\) (uncentred), on the \((x,y)\) part.</td></tr>
+<tr><td>Multi-scale error</td><td>The relative error and correlation recomputed after summing dipoles into 20 mm and 40 mm blocks. This shows which spatial scales are resolvable.</td></tr>
+<tr><td>Centroid error</td><td>\(\lVert\bar{\mathbf c}(\hat X)-\bar{\mathbf c}(X)\rVert\) with \(\bar{\mathbf c}=\sum_k\lvert\mathbf x_k\rvert^2\mathbf c_k/\sum_k\lvert\mathbf x_k\rvert^2\), in mm.</td></tr>
+<tr><td>Spatial dispersion</td><td>The rms distance of \(\lvert\hat{\mathbf x}_k\rvert^2\) from the true peak voxel, in mm.</td></tr>
+<tr><td>Heart-vector angle</td><td>The angle between \(\sum_k\hat{\mathbf x}_k\) and \(\sum_k\mathbf x_k\) in the chest plane.</td></tr>
+<tr><td>Chamber correlation</td><td>The Pearson correlation of per-chamber energy time courses (LV, RV, LA, RA), averaged.</td></tr>
+<tr><td>Activation-time error</td><td>The median over voxels of \(\lvert\arg\max_t\lvert\hat{\mathbf x}_k(t)\rvert-\overline{T}_k\rvert\) during depolarisation, where \(\overline{T}_k\) is the voxel's mean activation time. Applying the same estimator to the true field gives the floor (≈2 ms).</td></tr>
+<tr><td>Per-phase error</td><td>The \((x,y)\) relative error within the P (atrial), QRS and T windows, from the simulated timing.</td></tr>
+</table>
+
+<h4>Results (test hearts 17–20, 64 beats)</h4>
+<p>Energy-weighted means over 64 test beats (4 unseen hearts × 8 scenarios × 2 beats) at 0.5 % noise; the 2 % column gives the \((x,y)\) correlation at the higher noise level. Arrows: ↑ higher is better, ↓ lower is better.</p>
+<table>
+<tr><th>Method</th><th>rel. err (xy) ↓</th><th>corr (xy) ↑</th><th>corr 2 % noise ↑</th><th>corr, 40 mm ↑</th><th>centroid, mm ↓</th><th>heart vector, ° ↓</th><th>chamber corr ↑</th><th>activation, ms ↓</th></tr>
+<tr><td>MNE</td><td>0.97</td><td>0.25</td><td>0.23</td><td>0.56</td><td>28.6</td><td>21.5</td><td>0.80</td><td>14.2</td></tr>
+<tr><td>wMNE</td><td>0.97</td><td>0.25</td><td>0.22</td><td>0.54</td><td>14.6</td><td>16.7</td><td>0.80</td><td>14.9</td></tr>
+<tr><td>LORETA</td><td>0.97</td><td>0.26</td><td>0.23</td><td>0.55</td><td>14.4</td><td>14.8</td><td>0.80</td><td>14.7</td></tr>
+<tr><td>sLORETA</td><td>0.98</td><td>0.22</td><td>0.19</td><td>0.49</td><td>15.8</td><td>20.0</td><td>0.78</td><td>15.0</td></tr>
+<tr><td>LCMV</td><td>10.1</td><td>0.06</td><td>0.06</td><td>0.18</td><td>26.8</td><td>62.4</td><td>0.41</td><td>21.4</td></tr>
+<tr><td>L21</td><td>1.02</td><td>0.14</td><td>0.12</td><td>0.46</td><td>28.9</td><td>26.1</td><td>0.68</td><td>43.9</td></tr>
+<tr><td>ECD</td><td>2.36</td><td>0.02</td><td>0.02</td><td>0.27</td><td>41.5</td><td>42.1</td><td>0.25</td><td>202</td></tr>
+<tr><td>ModelFit*</td><td><b>0.35</b></td><td><b>0.93</b></td><td><b>0.93</b></td><td><b>0.97</b></td><td><b>2.8</b></td><td>18.3</td><td><b>0.95</b></td><td><b>3.4</b></td></tr>
+<tr><td>mlp</td><td>0.75</td><td>0.68</td><td>0.67</td><td>0.92</td><td>5.7</td><td>18.0</td><td>0.83</td><td>6.0</td></tr>
+<tr><td>mlp_pi</td><td>0.75</td><td>0.66</td><td>0.65</td><td>0.91</td><td>6.0</td><td>14.7</td><td>0.83</td><td>6.5</td></tr>
+<tr><td>mne_unet</td><td>0.65</td><td>0.77</td><td>0.75</td><td>0.93</td><td>6.6</td><td>19.2</td><td>0.86</td><td>4.6</td></tr>
+<tr><td>unrolled</td><td>0.66</td><td>0.75</td><td>0.72</td><td>0.93</td><td>6.6</td><td><b>12.0</b></td><td>0.86</td><td>4.9</td></tr>
+</table>
+<p>* Upper bound: the test beats come from the same simulator family as ModelFit's library. The activation-time floor (the same estimator applied to the true field) is 2.2 ms.</p>
+<p><b>Findings.</b></p>
+<ul>
+<li><b>Linear methods hit the null-space wall.</b> MNE, wMNE and LORETA all leave about 97 % of the \((x,y)\) current unexplained, which matches the row-space bound (0.96 without noise). They still get the coarse picture: correlation rises from 0.25 to 0.55 at 40 mm, and wMNE/LORETA localise the energy centroid to about 15 mm. Depth weighting halves the centroid error of plain MNE.</li>
+<li><b>Methods that assume few, uncorrelated sources fail.</b> Cardiac sources are extended and strongly correlated. The beamformer (LCMV) cancels and amplifies them, sparse L21 collapses the wavefront onto a few voxels, and a single moving dipole (ECD) captures only the heart vector.</li>
+<li><b>Learned priors beat hand-made ones by a wide margin.</b> All four networks reach 0.92–0.93 correlation at 40 mm and centroid errors of about 6 mm on unseen hearts. Activation-time error drops from about 14 ms to 5–6 ms.</li>
+<li><b>Physics inside the network helps; physics in the loss alone does not.</b> Feeding the heart's own linear inverse (mne_unet) or its forward operator (unrolled) cuts the relative error from 0.75 to 0.65 and gives the best heart-vector angle (12°). Adding the data-consistency term to the MLP loss changed nothing measurable.</li>
+<li><b>ModelFit is the strongest prior when the model is right.</b> Correlation is 0.93, centroid error 2.8 mm and activation-time error 3.4 ms, almost at the floor. Its class posterior is correct for 64 % of beats: always for AV block, LBBB, RBBB and long QT, but it often confuses normal, interatrial block, ectopic atrial and small scars, which produce nearly identical fields. The open question is how much of this survives model mismatch on real hearts.</li>
+<li><b>Noise is not the bottleneck.</b> Going from 0.5 % to 2 % noise costs 0.01–0.03 correlation for every method. The limit is the information in a single \(B_z\) plane, not the sensor noise.</li>
+</ul>
+<p>Reproduce with <code>cardiomag-inverse-data</code> and <code>cardiomag-inverse-bench</code> (see the README); training the four networks takes about 1.6 h on an Apple-silicon GPU.</p>
+
+<h3 id="m-measured">14. Measured recordings</h3>
 <p><b>PTB</b>: 49-channel SQUID system, one healthy volunteer. <b>Kiel</b>: optically pumped magnetometers (OPMs), 7 healthy subjects, with sensor positions from the recording headers. Kiel channels measure \(-B_y\) in the device frame, mapped to \(+B\) anterior. Processing: greedy multichannel R-peak detection, median beat over all beats (−450 to +550 ms around R, baseline from the TP segment), P- and QRS-onset detection, resampled to 2 ms. Signs and axes were inferred from QRS map orientation, because they are not documented.</p>
 
-<h3 id="m-limits">14. Assumptions and limitations</h3>
+<h3 id="m-limits">15. Assumptions and limitations</h3>
 <ul>
 <li>Activation is an eikonal model, not reaction–diffusion: no wavefront curvature, source–sink or restitution effects, and no re-entry.</li>
 <li>The action potential is a template (no ionic model). Repolarisation gradients are imposed, not emergent.</li>
@@ -390,7 +511,7 @@ i.e. \(h\) above the highest skin point under the array. Default centres for PTB
 <li>Few anatomies: 4 atria and up to 20 + 24 four-chamber meshes in the data, 1 whole heart in this viewer. Real between-subject variability (for example T-wave and P-wave polarity) is wider than in the simulations.</li>
 <li>Research visualisation only; not for clinical use.</li>
 </ul>
-<p class="note">Source code: <code>cardiomag/sim/eikonal.py</code>, <code>sim/scenarios.py</code>, <code>sim/whole_heart.py</code>, <code>physics/leadfield.py</code>, <code>physics/sensors.py</code>, <code>data/acquisition.py</code> in <a href="https://github.com/npiro/cardiomag" target="_blank" rel="noopener">github.com/npiro/cardiomag</a>. Equations are typeset with MathJax (loaded when this tab opens; needs a network connection).</p>
+<p class="note">Source code: <code>cardiomag/sim/eikonal.py</code>, <code>sim/scenarios.py</code>, <code>sim/whole_heart.py</code>, <code>physics/leadfield.py</code>, <code>physics/sensors.py</code>, <code>data/acquisition.py</code>, <code>inverse/</code> in <a href="https://github.com/npiro/cardiomag" target="_blank" rel="noopener">github.com/npiro/cardiomag</a>. Equations are typeset with MathJax (loaded when this tab opens; needs a network connection).</p>
 </article>
 
 <script>

@@ -105,6 +105,46 @@ split, which holds measured healthy recordings on the same layout and checks for
 - the detection rate per class at a threshold of the 95th percentile of healthy validation scores;
 - for classifiers, the confusion matrix.
 
+## Inverse problem: reconstructing the currents
+
+`cardiomag.inverse` reconstructs the cardiac current field from the array's field and scores the result
+against the simulated currents.
+
+```bash
+cardiomag-inverse-data --out data/inverse/whole_grid64 --hearts 01-20 --beats 2   # ~10 min, 4 workers
+cardiomag-inverse-bench --data data/inverse/whole_grid64 --out runs/inverse/bench  # trains + evaluates
+cardiomag-inverse-bench --out runs/inverse/bench --figures-only                    # redraw tables/figures
+```
+
+**Setup:**
+- **Sources:** current dipoles on a fixed 10 mm grid in the body frame, restricted to the heart's voxels.
+- **Ground truth:** the simulation's element dipoles, summed per voxel.
+- **Sensor data:** computed from the full tetrahedral model, not from the grid, so no method is tested
+  on its own forward model.
+- **Split:** hearts 01–12 train, 13–16 validation, 17–20 test.
+
+**Methods:**
+- **Physics-based** (`inverse/solvers.py`, `inverse/modelfit.py`):
+  - MNE, depth-weighted MNE, LORETA and sLORETA;
+  - LCMV beamformer;
+  - group-sparse L21 (FISTA) and a moving equivalent current dipole;
+  - model-based inversion, which fits the electrophysiological simulator itself to the data and also
+    returns a posterior over scenarios.
+- **ML** (`inverse/nets.py`, PyTorch):
+  - a direct MLP;
+  - the same MLP with a physics-informed data-consistency loss;
+  - wMNE followed by a 3D U-Net (learned post-processing);
+  - an unrolled learned proximal-gradient network that applies each heart's forward operator at every step.
+
+**Metrics** (`inverse/metrics.py`):
+- field error and correlation on the chest-parallel components, including at 20 mm and 40 mm scales;
+- energy-centroid and peak localisation error, and spatial dispersion;
+- heart-vector angle and per-chamber energy correlation;
+- activation-time mapping error;
+- per-phase (P, QRS, T) errors.
+
+The equations and the results are in the viewer's **Model & methods** tab.
+
 ## Remote GPUs
 
 - **SkyPilot** (RunPod, Lambda, AWS, GCP, Azure…): `sky launch -c cardiomag remote/skypilot.yaml --env CONFIG=configs/train/ventricular_cnn.yaml`.
@@ -129,6 +169,7 @@ cardiomag/physics   conductivity, lead fields (B = W·Vm), sensor arrays, noise
 cardiomag/sim       eikonal solver, action-potential template, healthy/abnormal scenarios
 cardiomag/data      dataset generation (shards), PyTorch dataset
 cardiomag/ml        model registry + built-ins (cnn1d, resnet1d, conv_ae), trainer, metrics
+cardiomag/inverse   source grid, physics + learned inverse solvers, model-based inversion, metrics, benchmark
 cardiomag/viz       standalone HTML viewer builder + template
 configs/            datasets/*.yaml, train/*.yaml
 environment/        setup_env.sh, Dockerfile
