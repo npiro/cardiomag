@@ -58,6 +58,7 @@ canvas.chart { width: 100%; display: block; }
 #mapc { height: 280px; }
 #trc { height: 220px; }
 #dipc { height: 90px; }
+#ecgc { height: 300px; }
 .note { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
 .legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 6px; }
 .bar { height: 8px; flex: 0 0 140px; border-radius: 4px; }
@@ -172,6 +173,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
         <label><input type="checkbox" id="tJ" checked> current dipoles</label>
         <label><input type="checkbox" id="tSkin" checked> chest</label>
         <label><input type="checkbox" id="tSens" checked> sensors</label>
+        <label><input type="checkbox" id="tEcg"> ECG electrodes</label>
         <span style="margin-left:auto">drag to rotate · scroll to zoom ·
           <button id="vFront">front</button> <button id="vSide">side</button></span>
       </div>
@@ -182,6 +184,11 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
     <div class="card">
       <h2>Current dipole <span class="stats" id="dipstat"></span></h2>
       <canvas class="chart" id="dipc"></canvas>
+    </div>
+    <div class="card" id="ecgcard">
+      <h2>12-lead ECG (simulated) <span class="stats" id="ecgstat"></span></h2>
+      <canvas class="chart" id="ecgc"></canvas>
+      <p class="note">From the same current dipoles as the field: potentials on the chest of a homogeneous half-space torso (σ = <span id="ecgsig"></span> S/m), limb electrodes at the Mason–Likar torso positions, V1–V6 against Wilson's central terminal. Same gain in all leads; the bar is 1 mV. The simplified ventricular conduction system gives an abnormal QRS axis; see <a href="#m-ecg" id="ecgLink" style="color:var(--accent)">Model &amp; methods</a>.</p>
     </div>
   </div>
 
@@ -252,6 +259,24 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
       </div>
     </div>
     <p class="note" id="iNote">Loading reconstructions…</p>
+    <details id="iArr" style="margin-top:8px"><summary>Sensor array: <span id="iArrSum">8×8, 25 mm pitch (dataset array, precomputed)</span></summary>
+      <div class="ctrl" style="margin-top:8px; max-width:620px">
+        <label for="aNx">columns</label><input id="aNx" type="range" min="2" max="16" value="8"><span class="val" id="aNxv"></span>
+        <label for="aNy">rows</label><input id="aNy" type="range" min="2" max="16" value="8"><span class="val" id="aNyv"></span>
+        <label for="aSp">pitch</label><input id="aSp" type="range" min="5" max="50" value="25"><span class="val" id="aSpv"></span>
+        <label for="aSo">standoff</label><input id="aSo" type="range" min="3" max="60" value="10"><span class="val" id="aSov"></span>
+        <label for="aCx">centre ← →</label><input id="aCx" type="range" min="-100" max="60" value="-20"><span class="val" id="aCxv"></span>
+        <label for="aCy">centre ↓ ↑</label><input id="aCy" type="range" min="-60" max="100" value="15"><span class="val" id="aCyv"></span>
+        <label for="aNz">noise</label><input id="aNz" type="range" min="1" max="50" value="5"><span class="val" id="aNzv"></span>
+      </div>
+      <div class="row">
+        <button class="primary" id="aGo">Recompute for this array</button>
+        <button id="aReset">Back to the dataset array</button>
+        <label style="color:var(--muted);font-size:13px"><input type="checkbox" id="aNets" checked> include the networks</label>
+        <span class="stats" id="aStat"></span>
+      </div>
+      <p class="note" id="aNote">Recomputes the physics methods (and the physics-informed networks, when available) for the current beat, in your browser. The truth panel stays the same; the input field and every reconstruction change. Except for the dataset array at its own noise level, the field comes from the 10 mm voxel forward model (slightly optimistic for every method).</p>
+    </details>
   </div>
   <div id="invMsg" hidden></div>
   <div id="invBody" hidden>
@@ -262,6 +287,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
     <div class="toggles" style="margin-top:-8px">
       <label><input type="checkbox" id="iSurf" checked> heart surface</label>
       <label><input type="checkbox" id="iAuto"> scale each panel separately</label>
+      <label><input type="checkbox" id="iSens" checked> sensors</label>
       <span>arrows: largest 10 mm voxel current dipoles, on the true field's scale unless ticked · drag to rotate · scroll to zoom</span>
       <span style="margin-left:auto"><button id="iFront">front</button> <button id="iSide">side</button></span>
     </div>
@@ -297,6 +323,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 <li><a href="#m-scen">Healthy and abnormal scenarios</a></li>
 <li><a href="#m-ml">Anomaly detection (ML)</a></li>
 <li><a href="#m-inverse">Inverse problem: reconstructing the currents</a></li>
+<li><a href="#m-ecg">12-lead ECG</a></li>
 <li><a href="#m-measured">Measured recordings</a></li>
 <li><a href="#m-limits">Assumptions and limitations</a></li>
 </ol></nav>
@@ -562,17 +589,65 @@ The posterior weight per class is also a diagnosis. ModelFit can recover silent 
 <li><b>ModelFit is the strongest prior when the model is right.</b> Correlation is 0.93, centroid error 2.8 mm and activation-time error 3.4 ms, almost at the floor. Its class posterior is correct for 64 % of beats: always for AV block, LBBB, RBBB and long QT, but it often confuses normal, interatrial block, ectopic atrial and small scars, which produce nearly identical fields. The open question is how much of this survives model mismatch on real hearts.</li>
 <li><b>Noise is not the bottleneck.</b> Going from 0.5 % to 2 % noise costs 0.01–0.03 correlation for every method. The limit is the information in a single \(B_z\) plane, not the sensor noise.</li>
 </ul>
-<p>The <b>Inverse</b> tab plays back the true and reconstructed currents side by side for every test heart, scenario and method, with the per-frame correlation and the input field. Reproduce with <code>cardiomag-inverse-data</code>, <code>cardiomag-inverse-bench</code> and <code>cardiomag-inverse-export</code> (see the README); training the four networks takes about 1.6 h on an Apple-silicon GPU.</p>
+<h4>Other sensor arrays</h4>
+<p>mne_unet and unrolled never see the sensors directly, only through the heart's gain \(A_h\) and wMNE kernel \(K_h\), so the same weights accept any array. Two variants, <b>mne_unet_ra</b> and <b>unrolled_ra</b>, are trained with the same recipe on random \(B_z\) grids:</p>
+<ul>
+<li>4–12 × 4–12 sensors, 10–40 mm pitch, 5–40 mm standoff, centre within ±50 mm of the dataset array's;</li>
+<li>each batch comes from one training heart on a new random array, with the field from the voxel forward model \(\mathbf b = A\mathbf x\);</li>
+<li>25 % of batches use the dataset's own 8×8 array and its exact forward model;</li>
+<li>model selection averages the validation error over the dataset array and four fixed random arrays.</li>
+</ul>
+<p>In the <b>Inverse</b> tab, <i>Sensor array</i> recomputes everything for an array you choose:</p>
+<ul>
+<li><b>Physics methods</b> (MNE, wMNE, LORETA, sLORETA) are ported to JavaScript: the gain matrix, the discrepancy principle by bisection in the eigenbasis of \(ACA^\top\) (Jacobi), the LORETA prior by Cholesky factorisation of \(\mathcal L^\top\mathcal L+\epsilon I\), and the sLORETA resolution blocks.</li>
+<li><b>Networks</b> run as ONNX graphs (ONNX Runtime Web: WebGPU when available, otherwise WebAssembly) with \(A_h\) and \(K_h\) built in the browser for the new array.</li>
+<li><b>Field.</b> On the dataset array at its own noise level, the input is the benchmark's exact noisy field. The browser then reproduces the Python metrics to within 0.002, the difference being the 8-bit storage of the true currents. For any other array the field is \(A\mathbf x\) from the voxel model plus white noise, which is mildly optimistic for every method alike.</li>
+</ul>
+<!--INV_ARRAYS-->
 
-<h3 id="m-measured">14. Measured recordings</h3>
+<p>The <b>Inverse</b> tab plays back the true and reconstructed currents side by side for every test heart, scenario and method, with the per-frame correlation and the input field. Reproduce with <code>cardiomag-inverse-data</code>, <code>cardiomag-inverse-bench</code>, <code>cardiomag-inverse-arrays</code> and <code>cardiomag-inverse-export</code> (see the README); training the four networks takes about 1.6 h on an Apple-silicon GPU.</p>
+
+<h3 id="m-ecg">14. 12-lead ECG</h3>
+<p>The viewer derives a standard 12-lead ECG from the same voxel current dipoles \(\mathbf p_k(t)\) that produce the field, so the ECG and the MCG of a simulated beat are consistent by construction.</p>
+<ul>
+<li><b>Volume conductor.</b> A homogeneous half-space bounded by the chest, with conductivity \(\sigma = 0.2\) S/m. On an insulating plane boundary the potential is twice the infinite-medium potential:
+\[ \phi(\mathbf r, t) = \frac{2}{4\pi\sigma}\sum_k \frac{\mathbf p_k(t)\cdot(\mathbf r-\mathbf c_k)}{\lvert\mathbf r-\mathbf c_k\rvert^3}. \]</li>
+<li><b>Electrodes.</b> Every electrode lies on the chest, i.e. on the conductor's boundary:
+  <ul>
+  <li>Precordial V1–V6 sit at their anatomical positions for a heart centroid about 35 mm left of the midline: V1 and V2 at the 4th intercostal space beside the sternum, V4 at the 5th intercostal space on the mid-clavicular line, V3 between them, and V5 and V6 further left at the V4 level.</li>
+  <li>The limb electrodes use the Mason–Likar torso positions (RA and LA below the clavicles, LL on the left lower abdomen), as in exercise ECG.</li>
+  <li>Their height comes from the chest surface model.</li>
+  </ul></li>
+<li><b>Leads.</b> \(\mathrm I=\phi_{LA}-\phi_{RA}\), \(\mathrm{II}=\phi_{LL}-\phi_{RA}\), \(\mathrm{III}=\phi_{LL}-\phi_{LA}\). The augmented leads aVR, aVL and aVF are each electrode against the mean of the other two. \(V_i=\phi_{V_i}-\mathrm{WCT}\), with Wilson's central terminal \(\mathrm{WCT}=(\phi_{RA}+\phi_{LA}+\phi_{LL})/3\).</li>
+<li><b>Amplitudes</b> inherit the dipole calibration (\(K_{\text{cal}}\) from the PTB P wave and \(K_{\text{vent}}\) from the QRS/P ratio), so they are indicative, not fitted to ECGs.</li>
+</ul>
+<h4>How the simulated ECG compares with clinical norms</h4>
+<p>Healthy whole hearts 01, 05 and 09, one beat per scenario. QRS width runs from the first to the last ventricular activation time. The axes are frontal-plane axes from the net areas of I and aVF (0° = leftward, +90° = inferior). V1 R/S and V6 R/S are the largest positive and negative QRS deflections, in mV.</p>
+<table>
+<tr><th>Scenario</th><th>QRS width, ms</th><th>QRS axis</th><th>T axis</th><th>V1 R / S</th><th>V6 R / S</th><th>Clinical normal</th></tr>
+<tr><td>normal</td><td>78–100</td><td>−161° to −179°</td><td>−98° to −113°</td><td>2.5–3.1 / 0.1–0.7</td><td>0.2–0.3 / 0.5–0.7</td><td>QRS &lt; 120 ms, axis −30° to +90°, T concordant; V1 rS, V6 qR</td></tr>
+<tr><td>LBBB</td><td>189–213</td><td>+157° to +169°</td><td>−55° to −65°</td><td>3.0–3.4 / 1.4–1.5</td><td>0.2–0.3 / 0.3–0.5</td><td>QRS ≥ 120 ms, broad notched R in I, V6; deep QS in V1</td></tr>
+<tr><td>RBBB</td><td>183–235</td><td>−139° to −145°</td><td>−14° to +36°</td><td>1.9–2.5 / 0.2–0.7</td><td>0.2–0.5 / 0.6–0.9</td><td>QRS ≥ 120 ms, rSR′ in V1, wide S in I, V6</td></tr>
+<tr><td>long QT</td><td>72–94</td><td>+175° to −166°</td><td>−119° to −124°</td><td>2.9–3.4 / 0.4–0.6</td><td>0.4–0.5 / 0.6–0.8</td><td>as normal, QT prolonged</td></tr>
+</table>
+<div class="callout"><b>Known bias.</b> The QRS durations are right for the normal beat and long for the bundle-branch blocks, and the timing of P, QRS and T is plausible. The <b>direction</b> of ventricular activation is not:
+<ul>
+<li>The mean QRS vector points right, superior and posterior (frontal axis about ±170°, against −30° to +90° clinically). So lead II and V6 are mostly negative, aVR is positive, and V1 shows a tall R instead of rS.</li>
+<li>The T vector is superior and rightward instead of concordant with a normal QRS.</li>
+<li>The atrial P vector is physiological (leftward, slightly inferior), and the signs and the anatomy's orientation check out.</li>
+</ul>
+The cause is the simplified conduction system: a fast endocardial layer activates the ventricles almost at once, opposite walls cancel, and the late posterobasal activation dominates. The MCG has the same bias, partly absorbed by the large array shift found when registering against PTB (section 9). Treat the ECG as a consistency view of the same model, not as a realistic ECG, until the conduction system is refined.</div>
+<p class="note">Code: <code>cardiomag/physics/ecg.py</code> (Python) and <code>computeECG</code> in the viewer.</p>
+
+<h3 id="m-measured">15. Measured recordings</h3>
 <p><b>PTB</b>: 49-channel SQUID system, one healthy volunteer. <b>Kiel</b>: optically pumped magnetometers (OPMs), 7 healthy subjects, with sensor positions from the recording headers. Kiel channels measure \(-B_y\) in the device frame, mapped to \(+B\) anterior. Processing: greedy multichannel R-peak detection, median beat over all beats (−450 to +550 ms around R, baseline from the TP segment), P- and QRS-onset detection, resampled to 2 ms. Signs and axes were inferred from QRS map orientation, because they are not documented.</p>
 
-<h3 id="m-limits">15. Assumptions and limitations</h3>
+<h3 id="m-limits">16. Assumptions and limitations</h3>
 <ul>
 <li>Activation is an eikonal model, not reaction–diffusion: no wavefront curvature, source–sink or restitution effects, and no re-entry.</li>
 <li>The action potential is a template (no ionic model). Repolarisation gradients are imposed, not emergent.</li>
 <li>The volume conductor is a half-space: only the normal component is exact, and torso and lung inhomogeneities are ignored.</li>
-<li>The Purkinje system is a thin fast endocardial layer with two septal roots. Ventricular amplitudes rely on the effective factor \(K_{\text{vent}}\).</li>
+<li>The Purkinje system is a thin fast endocardial layer with two septal roots. Ventricular amplitudes rely on the effective factor \(K_{\text{vent}}\). The resulting ventricular activation is too synchronous, and its heart vector points posterior-superior instead of left-inferior, which the 12-lead ECG makes visible (section 14).</li>
 <li>Few anatomies: 4 atria and up to 20 + 24 four-chamber meshes in the data, 1 whole heart in this viewer. Real between-subject variability (for example T-wave and P-wave polarity) is wider than in the simulations.</li>
 <li>Research visualisation only; not for clinical use.</li>
 </ul>
@@ -712,6 +787,60 @@ function computeB(src) {
   }
   st.B = B;
   addNoise(src);
+  computeECG(src);
+}
+
+// ---------------------------------------------------------------- 12-lead ECG (half-space torso, see physics/ecg.py)
+const ECG_GRID = [["I", "aVR", "V1", "V4"], ["II", "aVL", "V2", "V5"], ["III", "aVF", "V3", "V6"]];
+function ecgElectrodes(src) {
+  const E = DATA.ecg.electrodes, out = {};
+  for (const [k, [x, y]] of Object.entries(E)) out[k] = [x, y, skinZ(src, x, y)];
+  return out;
+}
+function computeECG(src) {
+  if (!DATA.ecg || src.kind !== "sim") { st.ecg = null; return; }
+  if (src.ecg) { st.ecg = src.ecg; return; }
+  const V = src.s.n_vox, vox = src.vox, m = src.m, T = src.T, sc = src.s.m_scale / 32767;   // A m
+  const k = 2 / (4 * Math.PI * DATA.ecg.sigma) * 1e3, el = ecgElectrodes(src), phi = {};
+  for (const [name, [ex, ey, ez]] of Object.entries(el)) {
+    const G = new Float64Array(V * 3);
+    for (let v = 0; v < V; v++) {
+      const rx = (ex - vox[3 * v]) * 1e-3, ry = (ey - vox[3 * v + 1]) * 1e-3, rz = (ez - vox[3 * v + 2]) * 1e-3;
+      const d = Math.hypot(rx, ry, rz), d3 = d * d * d;
+      G[3 * v] = rx / d3; G[3 * v + 1] = ry / d3; G[3 * v + 2] = rz / d3;
+    }
+    const p = new Float64Array(T);
+    for (let t = 0; t < T; t++) { let acc = 0; const off = t * V * 3; for (let i = 0; i < V * 3; i++) acc += m[off + i] * G[i]; p[t] = acc * sc * k; }
+    phi[name] = p;
+  }
+  const L = {}, f = (fn) => Float64Array.from({ length: T }, (_, t) => fn(t));
+  const ra = phi.RA, la = phi.LA, ll = phi.LL;
+  L.I = f(t => la[t] - ra[t]); L.II = f(t => ll[t] - ra[t]); L.III = f(t => ll[t] - la[t]);
+  L.aVR = f(t => ra[t] - (la[t] + ll[t]) / 2); L.aVL = f(t => la[t] - (ra[t] + ll[t]) / 2); L.aVF = f(t => ll[t] - (ra[t] + la[t]) / 2);
+  for (const v of ["V1", "V2", "V3", "V4", "V5", "V6"]) L[v] = f(t => phi[v][t] - (ra[t] + la[t] + ll[t]) / 3);
+  src.ecg = { L, el };
+  st.ecg = src.ecg;
+}
+function drawECG() {
+  const c = $("ecgc"), card = $("ecgcard");
+  card.hidden = !st.ecg; if (!st.ecg) return;
+  const g = axes(c), dpr = window.devicePixelRatio || 1, W = c.width, H = c.height, L = st.ecg.L, T = st.src.T, tms = tAxis();
+  let mx = 0.05; for (const k in L) for (let i = 0; i < T; i++) mx = Math.max(mx, Math.abs(L[k][i]));
+  const cw = W / 4, ch = H / 3, pad = 6 * dpr;
+  g.font = `${11 * dpr}px sans-serif`;
+  ECG_GRID.forEach((row, r) => row.forEach((name, col) => {
+    const x0 = col * cw, y0 = r * ch, X = i => x0 + pad + (cw - 2 * pad) * i / (T - 1), Y = v => y0 + ch / 2 - v / mx * (ch / 2 - pad);
+    g.strokeStyle = css("--grid"); g.lineWidth = dpr; g.strokeRect(x0 + 0.5, y0 + 0.5, cw - 1, ch - 1);
+    g.beginPath(); g.moveTo(x0 + pad, Y(0)); g.lineTo(x0 + cw - pad, Y(0)); g.stroke();
+    g.strokeStyle = css("--ink"); g.lineWidth = 1.3 * dpr; g.beginPath();
+    for (let i = 0; i < T; i++) { const y = Y(L[name][i]); i ? g.lineTo(X(i), y) : g.moveTo(X(i), y); } g.stroke();
+    g.strokeStyle = css("--accent"); g.lineWidth = dpr; g.beginPath(); g.moveTo(X(st.t), y0 + 3); g.lineTo(X(st.t), y0 + ch - 3); g.stroke();
+    g.fillStyle = css("--muted"); g.fillText(name, x0 + pad, y0 + 13 * dpr);
+  }));
+  const bar = 1 / mx * (ch / 2 - pad);       // 1 mV calibration bar in the first cell
+  if (bar < ch - 2 * pad) { g.strokeStyle = css("--ink"); g.lineWidth = 2 * dpr; g.beginPath(); g.moveTo(cw - pad - 2, ch / 2); g.lineTo(cw - pad - 2, ch / 2 - bar); g.stroke(); }
+  const now = ["II", "V1", "V6"].map(k => `${k} ${L[k][st.t].toFixed(2)}`).join(" · ");
+  $("ecgstat").textContent = `· ${tms[st.t]} ms: ${now} mV · ±${mx.toFixed(1)} mV per cell`;
 }
 
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
@@ -808,6 +937,9 @@ function draw3d() {
       }
     }
   }
+  if ($("tEcg").checked && st.ecg) for (const [name, p] of Object.entries(st.ecg.el)) {
+    const q = project(p, W, H, scale); items.push([q[2] + 2001, 4, q, name]);
+  }
   if ($("tSens").checked) {
     const vals = st.noiseB, T = src.T;
     let mx = 1e-9; for (let s = 0; s < st.sensors.length; s++) mx = Math.max(mx, Math.abs(vals[s * T + st.t]));
@@ -828,6 +960,10 @@ function draw3d() {
       ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p1[0] - h * Math.cos(ang - .45), p1[1] - h * Math.sin(ang - .45));
       ctx.lineTo(p1[0] - h * Math.cos(ang + .45), p1[1] - h * Math.sin(ang + .45)); ctx.closePath(); ctx.fillStyle = ctx.strokeStyle; ctx.fill();
     } else if (it[1] === 2) { ctx.fillStyle = skinCol; ctx.globalAlpha = .28; ctx.fillRect(it[2][0] - dpr, it[2][1] - dpr, 2 * dpr, 2 * dpr); ctx.globalAlpha = 1; }
+    else if (it[1] === 4) {
+      ctx.fillStyle = "#16a34a"; ctx.beginPath(); ctx.arc(it[2][0], it[2][1], 4.5 * dpr, 0, 7); ctx.fill();
+      ctx.font = `${10.5 * dpr}px sans-serif`; ctx.fillText(it[3], it[2][0] + 6 * dpr, it[2][1] - 4 * dpr);
+    }
     else {
       const r = (it[4] === st.sel ? 6 : 4) * dpr;
       ctx.fillStyle = divColor(it[3]); ctx.strokeStyle = it[4] === st.sel ? css("--accent") : css("--sensor"); ctx.lineWidth = (it[4] === st.sel ? 2.4 : 1.2) * dpr;
@@ -936,7 +1072,7 @@ function drawDipole() {
 }
 function drawAll() {
   if (!st.src) return;
-  draw3d(); drawMap(); drawTraces(); drawDipole();
+  draw3d(); drawMap(); drawTraces(); drawDipole(); drawECG();
   const t = tAxis()[st.t];
   $("tlabel").textContent = `${t} ms`; $("maptime").textContent = `${t} ms`;
 }
@@ -1038,7 +1174,8 @@ function init() {
         () => show("Select and copy below"));
     } else show("Select and copy below");
   };
-  for (const id of ["tSurf", "tVm", "tJ", "tSkin", "tSens"]) $(id).onchange = draw3d;
+  for (const id of ["tSurf", "tVm", "tJ", "tSkin", "tSens", "tEcg"]) $(id).onchange = draw3d;
+  if (DATA.ecg) $("ecgsig").textContent = DATA.ecg.sigma;
   $("vFront").onclick = () => { st.yaw = 0; st.pitch = 0; draw3d(); };
   $("vSide").onclick = () => { st.yaw = -Math.PI / 2; st.pitch = 0; draw3d(); };
   $("theme").onclick = () => {
@@ -1074,9 +1211,10 @@ const INV_NICE = { normal: "normal sinus beat", av_block: "1st-degree AV block",
   long_qt: "long QT" };
 const INV_MNAME = { MNE: "MNE (minimum norm)", wMNE: "wMNE (depth-weighted)", LORETA: "LORETA (smooth)", sLORETA: "sLORETA",
   LCMV: "LCMV (beamformer)", L21: "L21 (sparse)", ECD: "ECD (one dipole)", ModelFit: "ModelFit (simulator prior)",
-  mlp: "MLP", mlp_pi: "MLP + physics loss", mne_unet: "wMNE + 3D U-Net", unrolled: "Unrolled physics net" };
+  mlp: "MLP", mlp_pi: "MLP + physics loss", mne_unet: "wMNE + 3D U-Net", unrolled: "Unrolled physics net",
+  mne_unet_ra: "wMNE + 3D U-Net, any array", unrolled_ra: "Unrolled physics net, any array" };
 const INV_GROUPS = [["Physics-based", ["MNE", "wMNE", "LORETA", "sLORETA", "LCMV", "L21", "ECD"]], ["Model-based", ["ModelFit"]],
-  ["Machine learning", ["mlp", "mlp_pi", "mne_unet", "unrolled"]]];
+  ["Machine learning", ["mlp", "mlp_pi", "mne_unet", "unrolled", "mne_unet_ra", "unrolled_ra"]]];
 const INV_MET = { rel_err_xy: ["rel. err", -1, 2], cc_xy: ["corr", 1, 2], cc_xy_40mm: ["corr 40 mm", 1, 2],
   loc_err_mm: ["centroid mm", -1, 1], dip_ang_deg: ["vector °", -1, 1], region_cc: ["chamber corr", 1, 2], at_err_ms: ["activation ms", -1, 1] };
 const iv = { idx: null, meth: "mne_unet", t: 0, playing: false, zoom: 1, files: new Map(), hearts: new Map() };
@@ -1113,15 +1251,15 @@ async function invOpen() {
   }
   if (!I.methods.includes(iv.meth)) iv.meth = I.methods[0];
   ms.value = iv.meth;
-  $("iNote").textContent = `Held-out test hearts 17–20 (never seen in training), first beat of each scenario. Input: an 8×8 Bz array ` +
-    `(25 mm pitch, 10 mm above the chest) with white noise of ${(I.noise * 100).toFixed(1)} % of the beat's peak |B|. ` +
-    `Currents are stored at 8-bit precision per frame for display.`;
+  $("iNote").textContent = `Held-out test hearts 17–20 (never seen in training), first beat of each scenario. Precomputed input: an 8×8 Bz array ` +
+    `(25 mm pitch, 10 mm above the chest) with white noise of ${(I.noise * 100).toFixed(1)} % of the beat's peak |B|; ` +
+    `open "Sensor array" to try another array. Currents are stored at 8-bit precision per frame for display.`;
   $("idivbar").style.background = `linear-gradient(90deg, ${[-1, -.5, 0, .5, 1].map(divColor).join(",")})`;
   hs.onchange = invHeart; $("iBeat").onchange = invBeat;
   ms.onchange = () => { iv.meth = ms.value; invTable(); invDraw(); };
   $("iTime").oninput = e => { iv.t = +e.target.value; invDraw(); };
   $("iPlay").onclick = () => { iv.playing = !iv.playing; $("iPlay").textContent = iv.playing ? "❚❚" : "▶"; if (iv.playing) invTick(); };
-  $("iSurf").onchange = invDraw; $("iAuto").onchange = invDraw;
+  $("iSurf").onchange = invDraw; $("iAuto").onchange = invDraw; $("iSens").onchange = invDraw;
   $("iFront").onclick = () => { st.yaw = 0; st.pitch = 0; invDraw(); };
   $("iSide").onclick = () => { st.yaw = -Math.PI / 2; st.pitch = 0; invDraw(); };
   for (const c of [$("iTrue"), $("iRec")]) {
@@ -1133,6 +1271,7 @@ async function invOpen() {
   }
   window.addEventListener("resize", () => { if (!$("inv").hidden) invDraw(); });
   invMsg("");
+  invArrayInit();
   await invHeart();
   iv.loading = false;
 }
@@ -1146,9 +1285,10 @@ async function invHeart() {
     for (let i = 0; i < v.length; i++) { const k = i % 3; lo[k] = Math.min(lo[k], v[i]); hi[k] = Math.max(hi[k], v[i]); }
     const c = lo.map((x, k) => (x + hi[k]) / 2);
     for (let i = 0; i < v.length; i++) v[i] -= c[i % 3];
-    for (let i = 0; i < vox.length; i++) vox[i] -= c[i % 3];
     const ext = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
-    iv.hearts.set(cid, { surf: { v, f, l, names: d.names, nf: d.n_tris }, vox, extent: ext });
+    const voxRaw = Float64Array.from(vox);
+    for (let i = 0; i < vox.length; i++) vox[i] -= c[i % 3];
+    iv.hearts.set(cid, { surf: { v, f, l, names: d.names, nf: d.n_tris }, vox, voxRaw, c, extent: ext });
   }
   iv.H = H; iv.G = iv.hearts.get(cid);
   const bs = $("iBeat"), prev = iv.beat ? iv.beat.label : null;
@@ -1184,7 +1324,7 @@ async function invBeat() {
   $("iTime").max = T - 1;
   if (!iv.tSet) { iv.t = b.energy.indexOf(Math.max(...b.energy)); iv.tSet = true; }
   iv.t = Math.min(iv.t, T - 1); $("iTime").value = iv.t;
-  invTable(); invDraw();
+  if (iv.spec) await invRecompute(); else { invTable(); invDraw(); }
 }
 function invPhase(ms) {
   const p = iv.beat.phase;   // P onset, QRS onset, QRS end, T end
@@ -1198,7 +1338,12 @@ function invPanel(cv, key, col, ref) {
   g.clearRect(0, 0, W, H);
   const G = iv.G, scale = Math.min(W, H) * 0.92 / (G.extent || 200) * iv.zoom;
   if ($("iSurf").checked) drawSurface(G.surf, W, H, scale, null, g);
-  const q = iv.V[key + ".q"], s = iv.V[key + ".s"];
+  if ($("iSens").checked) {
+    g.fillStyle = css("--sensor"); g.globalAlpha = 0.8;
+    for (const p of invSliderSens()) { const r = project([p[0] - G.c[0], p[1] - G.c[1], p[2] - G.c[2]], W, H, scale); g.fillRect(r[0] - 2 * dpr, r[1] - 2 * dpr, 4 * dpr, 4 * dpr); }
+    g.globalAlpha = 1;
+  }
+  const q = invV()[key + ".q"], s = invV()[key + ".s"];
   if (!q) return 0;
   const K = iv.H.n_vox, off = iv.t * K * 3, sc = s[iv.t], vox = G.vox, mags = [];
   for (let v = 0; v < K; v++) mags.push([Math.hypot(q[off + 3 * v], q[off + 3 * v + 1], q[off + 3 * v + 2]) * sc, v]);
@@ -1225,7 +1370,7 @@ function invPanel(cv, key, col, ref) {
 }
 function invErr() {
   const c = $("ierr"), g = axes(c), dpr = window.devicePixelRatio || 1, W = c.width, H = c.height;
-  const tm = iv.H.t_ms, T = tm.length, b = iv.beat, cc = iv.V[iv.meth + ".cc"], E = b.energy;
+  const tm = iv.H.t_ms, T = tm.length, b = iv.beat, cc = invV()[iv.meth + ".cc"], E = b.energy;
   const L = 34 * dpr, R = 8 * dpr, Tp = 8 * dpr, Bm = 20 * dpr;
   const X = ms => L + (W - L - R) * (ms - tm[0]) / (tm[T - 1] - tm[0]), Y = v => Tp + (H - Tp - Bm) * (1 - (v + 0.2) / 1.2);
   const ph = b.phase;
@@ -1248,12 +1393,12 @@ function invErr() {
   }
   g.strokeStyle = css("--ink"); g.lineWidth = dpr; g.beginPath(); g.moveTo(X(tm[iv.t]), Tp); g.lineTo(X(tm[iv.t]), H - Bm); g.stroke();
   g.fillStyle = css("--muted"); g.fillText(`${tm[0]} ms`, L, H - 5 * dpr); g.textAlign = "right"; g.fillText(`${tm[T - 1]} ms`, W - R, H - 5 * dpr); g.textAlign = "left";
-  const m = b.metrics[iv.meth] || {};
+  const m = invMetrics()[iv.meth] || {};
   $("iEstat").textContent = m.cc_xy !== undefined ? `· whole beat: corr ${m.cc_xy.toFixed(2)}, rel. err ${m.rel_err_xy.toFixed(2)}` : "";
 }
 function invMap() {
   const c = $("imap"), g = axes(c), dpr = window.devicePixelRatio || 1, W = c.width, H = c.height;
-  const S = iv.H.sensors, B = iv.V.B, T = iv.H.t_ms.length, nS = S.length;
+  const S = invSens(), B = invV().B, T = iv.H.t_ms.length, nS = S.length;
   let gmax = 1e-9; for (let i = 0; i < B.length; i++) gmax = Math.max(gmax, Math.abs(B[i]));
   const xs = S.map(p => p[0]), ys = S.map(p => p[1]);
   const pitch = Math.abs(xs[1] - xs[0]) || 25, x0 = Math.min(...xs) - pitch / 2, x1 = Math.max(...xs) + pitch / 2,
@@ -1274,12 +1419,12 @@ function invTable() {
   $("iThead").innerHTML = `<tr><th>Method</th>${keys.map(k => `<th>${INV_MET[k][0]} ${INV_MET[k][1] > 0 ? "↑" : "↓"}</th>`).join("")}</tr>`;
   const best = {};
   for (const k of keys) {
-    const vals = I.methods.map(m => b.metrics[m] && b.metrics[m][k]).filter(v => v !== undefined && isFinite(v));
+    const vals = invMethods().map(m => invMetrics()[m] && invMetrics()[m][k]).filter(v => v !== undefined && isFinite(v));
     best[k] = INV_MET[k][1] > 0 ? Math.max(...vals) : Math.min(...vals);
   }
-  const order = INV_GROUPS.flatMap(g => g[1]).filter(m => I.methods.includes(m));
+  const order = INV_GROUPS.flatMap(g => g[1]).filter(m => invMethods().includes(m));
   $("iTbody").innerHTML = order.map(m => {
-    const r = b.metrics[m] || {};
+    const r = invMetrics()[m] || {};
     return `<tr data-m="${m}" class="${m === iv.meth ? "on" : ""}"><td>${INV_MNAME[m] || m}</td>` + keys.map(k => {
       const v = r[k]; if (v === undefined || !isFinite(v)) return "<td>–</td>";
       const d = INV_MET[k][2], s = Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(d);
@@ -1287,7 +1432,7 @@ function invTable() {
     }).join("") + "</tr>";
   }).join("");
   for (const tr of $("iTbody").querySelectorAll("tr")) tr.onclick = () => { iv.meth = tr.dataset.m; $("iMeth").value = iv.meth; invTable(); invDraw(); };
-  const P = b.posterior;
+  const P = iv.custom ? null : b.posterior;
   if (P) {
     const ent = Object.entries(P).sort((a, c) => c[1] - a[1]);
     $("iPost").innerHTML = `<p class="note" style="margin-top:12px"><b>ModelFit diagnosis</b> (posterior over scenario classes; true: ${INV_NICE[b.label] || b.label})</p><div class="post">` +
@@ -1303,7 +1448,7 @@ function invDraw() {
   $("iMname").textContent = INV_MNAME[iv.meth] || iv.meth;
   $("iTlabel").textContent = `${tm} ms`;
   $("iTstat").textContent = `· ${tm} ms · ${invPhase(tm)}`;
-  const cc = iv.V[iv.meth + ".cc"], rel = iv.V[iv.meth + ".rel"];
+  const cc = invV()[iv.meth + ".cc"], rel = invV()[iv.meth + ".rel"];
   $("iRstat").textContent = cc && iv.beat.energy[iv.t] >= 0.02 ? `· this frame: corr ${cc[iv.t].toFixed(2)}, rel. err ${rel[iv.t].toFixed(2)}` : "· this frame: (little current)";
   invErr(); invMap();
 }
@@ -1312,6 +1457,438 @@ function invTick(ts) {
   if (!iv.playing || $("inv").hidden) { iv.playing = false; $("iPlay").textContent = "▶"; return; }
   if (!ts || ts - ilast > 60) { ilast = ts || 0; iv.t = (iv.t + 1) % iv.H.t_ms.length; $("iTime").value = iv.t; invDraw(); }
   requestAnimationFrame(invTick);
+}
+
+// ---------------------------------------------------------------- inverse solvers in the browser
+// Ports of cardiomag/inverse/solvers.py (MNE, wMNE, LORETA, sLORETA) and metrics.py for a user-defined Bz grid.
+// Units as in Python: positions mm here (converted to m), currents nA m, fields pT, gain pT per nA m.
+const IS = {};
+IS.gain = (sens, vox) => {          // A (S x P), P = 3 Km; Bz of a point dipole: mu0/4pi (R x z)/|R|^3 * 1e3
+  const S = sens.length, K = vox.length / 3, P = 3 * K, A = new Float64Array(S * P);
+  for (let s = 0; s < S; s++) {
+    const [sx, sy, sz] = sens[s];
+    for (let k = 0; k < K; k++) {
+      const rx = (sx - vox[3 * k]) * 1e-3, ry = (sy - vox[3 * k + 1]) * 1e-3, rz = (sz - vox[3 * k + 2]) * 1e-3;
+      const r2 = rx * rx + ry * ry + rz * rz, f = 1e-4 / (r2 * Math.sqrt(r2));
+      A[s * P + 3 * k] = ry * f; A[s * P + 3 * k + 1] = -rx * f;
+    }
+  }
+  return A;
+};
+IS.depth = (A, S, P, gamma = 0.8) => {   // D_k = (||A_k|| / max)^-gamma, repeated per component
+  const K = P / 3, n = new Float64Array(K);
+  for (let s = 0; s < S; s++) for (let p = 0; p < P; p++) n[(p / 3) | 0] += A[s * P + p] ** 2;
+  let mx = 0; for (let k = 0; k < K; k++) { n[k] = Math.sqrt(n[k]); mx = Math.max(mx, n[k]); }
+  const D = new Float64Array(P);
+  for (let p = 0; p < P; p++) D[p] = Math.pow(Math.max(n[(p / 3) | 0], 1e-30) / mx, -gamma);
+  return D;
+};
+IS.jacobi = (M, n) => {              // symmetric eigen-decomposition (cyclic Jacobi): returns {w, V} (V columns)
+  const a = Float64Array.from(M), V = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) V[i * n + i] = 1;
+  for (let sweep = 0; sweep < 60; sweep++) {
+    let off = 0, tot = 0;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const v = a[i * n + j] ** 2; tot += v; if (i !== j) off += v; }
+    if (off <= 1e-24 * tot) break;
+    for (let p = 0; p < n - 1; p++) for (let q = p + 1; q < n; q++) {
+      const apq = a[p * n + q];
+      if (Math.abs(apq) < 1e-300) continue;
+      const th = (a[q * n + q] - a[p * n + p]) / (2 * apq);
+      const t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c;
+      for (let k = 0; k < n; k++) {
+        const akp = a[k * n + p], akq = a[k * n + q];
+        a[k * n + p] = c * akp - s * akq; a[k * n + q] = s * akp + c * akq;
+      }
+      for (let k = 0; k < n; k++) {
+        const apk = a[p * n + k], aqk = a[q * n + k];
+        a[p * n + k] = c * apk - s * aqk; a[q * n + k] = s * apk + c * aqk;
+      }
+      for (let k = 0; k < n; k++) {
+        const vkp = V[k * n + p], vkq = V[k * n + q];
+        V[k * n + p] = c * vkp - s * vkq; V[k * n + q] = s * vkp + c * vkq;
+      }
+    }
+  }
+  const w = new Float64Array(n); for (let i = 0; i < n; i++) w[i] = a[i * n + i];
+  return { w, V };
+};
+IS.laplacian = (vox, grid) => {      // 6-neighbour graph Laplacian over the heart voxels (dense Km x Km)
+  const K = vox.length / 3, [nx, ny, nz] = grid.shape, h = grid.spacing_mm, lo = grid.lo_mm, id = new Map();
+  const ijk = [];
+  for (let k = 0; k < K; k++) {
+    const i = Math.round((vox[3 * k] - lo[0]) / h - 0.5), j = Math.round((vox[3 * k + 1] - lo[1]) / h - 0.5), l = Math.round((vox[3 * k + 2] - lo[2]) / h - 0.5);
+    ijk.push([i, j, l]); id.set((i * ny + j) * nz + l, k);
+  }
+  const L = new Float64Array(K * K);
+  for (let k = 0; k < K; k++) {
+    const [i, j, l] = ijk[k];
+    for (const [di, dj, dl] of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) {
+      const i2 = i + di, j2 = j + dj, l2 = l + dl;
+      if (i2 >= nx || j2 >= ny || l2 >= nz) continue;
+      const m = id.get((i2 * ny + j2) * nz + l2);
+      if (m === undefined) continue;
+      L[k * K + m] -= 1; L[m * K + k] -= 1; L[k * K + k] += 1; L[m * K + m] += 1;
+    }
+  }
+  return L;
+};
+IS.cholesky = (M, n) => {            // lower-triangular factor of an SPD matrix
+  const L = new Float64Array(n * n);
+  for (let j = 0; j < n; j++) {
+    let d = M[j * n + j];
+    for (let k = 0; k < j; k++) d -= L[j * n + k] ** 2;
+    const ljj = Math.sqrt(Math.max(d, 1e-300)); L[j * n + j] = ljj;
+    for (let i = j + 1; i < n; i++) {
+      let s = M[i * n + j];
+      for (let k = 0; k < j; k++) s -= L[i * n + k] * L[j * n + k];
+      L[i * n + j] = s / ljj;
+    }
+  }
+  return L;
+};
+IS.cholSolve = (L, n, y) => {        // solve (L L^T) x = y in place
+  for (let i = 0; i < n; i++) { let s = y[i]; for (let k = 0; k < i; k++) s -= L[i * n + k] * y[k]; y[i] = s / L[i * n + i]; }
+  for (let i = n - 1; i >= 0; i--) { let s = y[i]; for (let k = i + 1; k < n; k++) s -= L[k * n + i] * y[k]; y[i] = s / L[i * n + i]; }
+  return y;
+};
+IS.loretaFactor = (vox, grid, eps = 1e-2) => {   // Cholesky of L^T L + eps tr(L^T L)/K I (the 3x3 blocks are identical)
+  const K = vox.length / 3, L = IS.laplacian(vox, grid), Q = new Float64Array(K * K);
+  for (let i = 0; i < K; i++) for (let k = 0; k < K; k++) {
+    const lik = L[i * K + k]; if (!lik) continue;
+    for (let j = 0; j < K; j++) Q[i * K + j] += lik * L[k * K + j];          // L symmetric: L^T L = L L
+  }
+  let tr = 0; for (let i = 0; i < K; i++) tr += Q[i * K + i];
+  for (let i = 0; i < K; i++) Q[i * K + i] += eps * tr / K;
+  return IS.cholesky(Q, K);
+};
+// prior applied to A^T: CA (P x S) for each method
+IS.CA = (method, A, S, P, ctx) => {
+  const CA = new Float64Array(P * S);
+  if (method === "MNE") { for (let p = 0; p < P; p++) for (let s = 0; s < S; s++) CA[p * S + s] = A[s * P + p]; return CA; }
+  const D = IS.depth(A, S, P);
+  if (method === "wMNE" || method === "sLORETA") { for (let p = 0; p < P; p++) for (let s = 0; s < S; s++) CA[p * S + s] = D[p] * D[p] * A[s * P + p]; return CA; }
+  // LORETA: C = D (Q^-1 (x) I3) D
+  const K = P / 3, Lc = ctx.loreta, y = new Float64Array(K);
+  for (let s = 0; s < S; s++) for (let c = 0; c < 3; c++) {
+    for (let k = 0; k < K; k++) y[k] = D[3 * k + c] * A[s * P + 3 * k + c];
+    IS.cholSolve(Lc, K, y);
+    for (let k = 0; k < K; k++) CA[(3 * k + c) * S + s] = D[3 * k + c] * y[k];
+  }
+  return CA;
+};
+IS.solve = (method, A, S, P, B, T, sigma, ctx) => {   // B (T x S) -> X (T x P)
+  const CA = IS.CA(method, A, S, P, ctx), G = new Float64Array(S * S);
+  for (let i = 0; i < S; i++) for (let j = i; j < S; j++) {
+    let v = 0; for (let p = 0; p < P; p++) v += A[i * P + p] * CA[p * S + j];
+    G[i * S + j] = v; G[j * S + i] = v;
+  }
+  const { w, V } = IS.jacobi(G, S);
+  for (let i = 0; i < S; i++) w[i] = Math.max(w[i], 0);
+  const beta = new Float64Array(S * T), e2 = new Float64Array(S);       // beta = U^T B^T
+  for (let i = 0; i < S; i++) for (let t = 0; t < T; t++) {
+    let v = 0; for (let s = 0; s < S; s++) v += V[s * S + i] * B[t * S + s];
+    beta[i * T + t] = v; e2[i] += v * v;
+  }
+  const target = T * S * sigma * sigma, wmax = Math.max(...w);
+  const f = lam => { let r = 0; for (let i = 0; i < S; i++) r += (lam / (w[i] + lam)) ** 2 * e2[i]; return r; };
+  let lam;
+  if (f(1e-12 * wmax) >= target) lam = 1e-12 * wmax;
+  else {
+    let lo = Math.log(1e-12 * wmax), hi = Math.log(1e6 * wmax);
+    for (let it = 0; it < 80; it++) { const mid = 0.5 * (lo + hi); if (f(Math.exp(mid)) < target) lo = mid; else hi = mid; }
+    lam = Math.exp(0.5 * (lo + hi));
+  }
+  const W = new Float64Array(P * S);                                    // W = CA U diag(1/(w+lam))
+  for (let p = 0; p < P; p++) for (let i = 0; i < S; i++) {
+    let v = 0; for (let s = 0; s < S; s++) v += CA[p * S + s] * V[s * S + i];
+    W[p * S + i] = v / (w[i] + lam);
+  }
+  const X = new Float64Array(T * P);
+  for (let t = 0; t < T; t++) for (let p = 0; p < P; p++) {
+    let v = 0; for (let i = 0; i < S; i++) v += W[p * S + i] * beta[i * T + t];
+    X[t * P + p] = v;
+  }
+  if (method !== "sLORETA") return X;
+  // sLORETA: standardise each voxel by its 3x3 resolution block R_kk = Kmat_k A_k, Kmat = W U^T; then LS amplitude
+  const K = P / 3, Xs = new Float64Array(T * P);
+  for (let k = 0; k < K; k++) {
+    const Kk = new Float64Array(3 * S);                                 // rows 3k..3k+2 of W U^T
+    for (let c = 0; c < 3; c++) for (let s = 0; s < S; s++) {
+      let v = 0; for (let i = 0; i < S; i++) v += W[(3 * k + c) * S + i] * V[s * S + i];
+      Kk[c * S + s] = v;
+    }
+    const R = new Float64Array(9);
+    for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) { let v = 0; for (let s = 0; s < S; s++) v += Kk[a * S + s] * A[s * P + 3 * k + b]; R[a * 3 + b] = v; }
+    for (let a = 0; a < 3; a++) for (let b = a + 1; b < 3; b++) { const m = 0.5 * (R[a * 3 + b] + R[b * 3 + a]); R[a * 3 + b] = m; R[b * 3 + a] = m; }
+    const e = IS.jacobi(R, 3), wm = Math.max(...e.w, 1e-30), M = new Float64Array(9);
+    for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
+      let v = 0; for (let i = 0; i < 3; i++) if (e.w[i] > 1e-9 * wm) v += e.V[a * 3 + i] * e.V[b * 3 + i] / Math.sqrt(e.w[i]);
+      M[a * 3 + b] = v;
+    }
+    for (let t = 0; t < T; t++) for (let a = 0; a < 3; a++) {
+      let v = 0; for (let b = 0; b < 3; b++) v += X[t * P + 3 * k + b] * M[a * 3 + b];
+      Xs[t * P + 3 * k + a] = v;
+    }
+  }
+  let num = 0, den = 0;
+  for (let t = 0; t < T; t++) for (let s = 0; s < S; s++) {
+    let y = 0; for (let p = 0; p < P; p++) y += Xs[t * P + p] * A[s * P + p];
+    num += y * B[t * S + s]; den += y * y;
+  }
+  const amp = num / Math.max(den, 1e-30);
+  for (let i = 0; i < Xs.length; i++) Xs[i] *= amp;
+  return Xs;
+};
+// metrics (subset of metrics.compare), X, Xh: (T x P); vox mm in the body frame
+IS.metrics = (Xh, X, T, P, vox, region) => {
+  const K = P / 3, e = new Float64Array(T);
+  for (let t = 0; t < T; t++) { let v = 0; for (let p = 0; p < P; p++) v += X[t * P + p] ** 2; e[t] = v; }
+  const emax = Math.max(...e), act = [];
+  for (let t = 0; t < T; t++) if (e[t] > 1e-4 * emax) act.push(t);
+  let d2 = 0, n2 = 0, ab = 0, aa = 0, bb = 0;
+  for (const t of act) for (let k = 0; k < K; k++) for (let c = 0; c < 2; c++) {
+    const a = Xh[t * P + 3 * k + c], b = X[t * P + 3 * k + c];
+    d2 += (a - b) ** 2; n2 += b * b; ab += a * b; aa += a * a; bb += b * b;
+  }
+  const m = { rel_err_xy: Math.sqrt(d2 / n2), cc_xy: ab / Math.max(Math.sqrt(aa * bb), 1e-30) };
+  let wsum = 0; for (const t of act) wsum += e[t];
+  let loc = 0, ang = 0;
+  for (const t of act) {
+    const cen = Y => { let px = 0, py = 0, pz = 0, s = 0; for (let k = 0; k < K; k++) { const q = Y[t * P + 3 * k] ** 2 + Y[t * P + 3 * k + 1] ** 2 + Y[t * P + 3 * k + 2] ** 2; px += q * vox[3 * k]; py += q * vox[3 * k + 1]; pz += q * vox[3 * k + 2]; s += q; } s = Math.max(s, 1e-30); return [px / s, py / s, pz / s]; };
+    const c1 = cen(Xh), c2 = cen(X);
+    loc += Math.hypot(c1[0] - c2[0], c1[1] - c2[1], c1[2] - c2[2]) * e[t];
+    let p1 = [0, 0], p2 = [0, 0];
+    for (let k = 0; k < K; k++) for (let c = 0; c < 2; c++) { p1[c] += Xh[t * P + 3 * k + c]; p2[c] += X[t * P + 3 * k + c]; }
+    const cs = (p1[0] * p2[0] + p1[1] * p2[1]) / Math.max(Math.hypot(...p1) * Math.hypot(...p2), 1e-30);
+    ang += Math.acos(Math.max(-1, Math.min(1, cs))) * 180 / Math.PI * e[t];
+  }
+  m.loc_err_mm = loc / wsum; m.dip_ang_deg = ang / wsum;
+  // 40 mm blocks exactly as metrics.py: floor(centre_m * 1e3 / 40) with centre_m = (i + 0.5) h + lo * 1e-3 (same float rounding)
+  const g = iv.idx.grid, hm = g.spacing_mm * 1e-3;
+  const key = k => [0, 1, 2].map(c => { const i = Math.round((vox[3 * k + c] - g.lo_mm[c]) / g.spacing_mm - 0.5); return Math.floor(((i + 0.5) * hm + g.lo_mm[c] * 1e-3) * 1e3 / 40); }).join(",");
+  const blk = new Map(), bid = new Int32Array(K);
+  for (let k = 0; k < K; k++) { const s = key(k); if (!blk.has(s)) blk.set(s, blk.size); bid[k] = blk.get(s); }
+  const nb = blk.size; ab = 0; aa = 0; bb = 0;
+  for (const t of act) {
+    const sa = new Float64Array(2 * nb), sb = new Float64Array(2 * nb);
+    for (let k = 0; k < K; k++) for (let c = 0; c < 2; c++) { sa[2 * bid[k] + c] += Xh[t * P + 3 * k + c]; sb[2 * bid[k] + c] += X[t * P + 3 * k + c]; }
+    for (let i = 0; i < 2 * nb; i++) { ab += sa[i] * sb[i]; aa += sa[i] ** 2; bb += sb[i] ** 2; }
+  }
+  m.cc_xy_40mm = ab / Math.max(Math.sqrt(aa * bb), 1e-30);
+  if (region) {
+    const ccs = [];
+    for (let r = 0; r < 4; r++) {
+      const sel = []; for (let k = 0; k < K; k++) if (region[k] === r) sel.push(k);
+      if (sel.length < 3) continue;
+      const a = new Float64Array(T), b = new Float64Array(T);
+      for (let t = 0; t < T; t++) for (const k of sel) for (let c = 0; c < 3; c++) { a[t] += X[t * P + 3 * k + c] ** 2; b[t] += Xh[t * P + 3 * k + c] ** 2; }
+      const mean = v => v.reduce((x, y) => x + y, 0) / T, ma = mean(a), mb = mean(b);
+      let sab = 0, saa = 0, sbb = 0; for (let t = 0; t < T; t++) { sab += (a[t] - ma) * (b[t] - mb); saa += (a[t] - ma) ** 2; sbb += (b[t] - mb) ** 2; }
+      if (saa > 0 && sbb > 0) ccs.push(sab / Math.sqrt(saa * sbb));
+    }
+    if (ccs.length) m.region_cc = ccs.reduce((x, y) => x + y, 0) / ccs.length;
+  }
+  return m;
+};
+IS.frameErr = (Xh, X, T, P) => {
+  const rel = new Float32Array(T), cc = new Float32Array(T);
+  for (let t = 0; t < T; t++) {
+    let d2 = 0, n2 = 0, ab = 0, aa = 0;
+    for (let p = 0; p < P; p++) { if (p % 3 === 2) continue; const a = Xh[t * P + p], b = X[t * P + p]; d2 += (a - b) ** 2; n2 += b * b; ab += a * b; aa += a * a; }
+    rel[t] = Math.sqrt(d2) / (Math.sqrt(n2) + 1e-30); cc[t] = ab / (Math.sqrt(aa * n2) + 1e-30);
+  }
+  return { rel, cc };
+};
+IS.q8 = (X, T, P) => {               // per-frame int8 quantisation, like the export
+  const s = new Float32Array(T), q = new Int8Array(T * P);
+  for (let t = 0; t < T; t++) {
+    let m = 0; for (let p = 0; p < P; p++) m = Math.max(m, Math.abs(X[t * P + p]));
+    m = m || 1; s[t] = m / 127;
+    for (let p = 0; p < P; p++) q[t * P + p] = Math.round(X[t * P + p] / m * 127);
+  }
+  return { s, q };
+};
+IS.gauss = seed => { const r = mulberry32(seed); return () => { const u = Math.max(r(), 1e-12), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }; };
+// physics-informed networks in the browser (ONNX Runtime Web; WebGPU when available, else WebAssembly)
+const ORT_VER = "1.20.1", ORT_CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VER}/dist/`;
+async function invOrt() {
+  if (iv.ort) return iv.ort;
+  if (!window.ort) await new Promise((res, rej) => { const s = document.createElement("script"); s.src = ORT_CDN + "ort.all.min.js"; s.onload = res; s.onerror = () => rej(new Error("could not load ONNX Runtime")); document.head.appendChild(s); });
+  ort.env.wasm.wasmPaths = ORT_CDN;
+  const r = await fetch(INV_BASE + "nets/nets.json"); if (!r.ok) throw new Error("no networks exported");
+  iv.ort = { list: await r.json(), sess: {} };
+  return iv.ort;
+}
+async function invSession(name) {
+  const O = iv.ort;
+  if (O.sess[name]) return O.sess[name];
+  const url = INV_BASE + "nets/" + O.list[name].file;
+  if (O.ep !== "wasm" && navigator.gpu) {
+    try { O.sess[name] = await ort.InferenceSession.create(url, { executionProviders: [{ name: "webgpu", preferredLayout: "NCHW" }] }); O.ep = "webgpu"; return O.sess[name]; }
+    catch (e) { O.ep = "wasm"; }
+  }
+  O.ep = "wasm";
+  O.sess[name] = await ort.InferenceSession.create(url, { executionProviders: ["wasm"] });
+  return O.sess[name];
+}
+async function invNets(out, c) {
+  const { A, S, P, T, Bn, X, tick } = c, G = iv.G, g = iv.idx.grid, [nx, ny, nz] = g.shape, Kf = nx * ny * nz, Pf = 3 * Kf, K = P / 3;
+  let O;
+  try { O = await invOrt(); } catch (e) { out.netNote = e.message; return; }
+  await tick("preparing the network operators…");
+  // wMNE kernel as nets.HeartOps: Kw = Dw A^T (A Dw A^T + lam I)^-1, Dw = depth weights^2, lam = 0.05 tr/S
+  const D = IS.depth(A, S, P), Gm = new Float64Array(S * S);
+  for (let i = 0; i < S; i++) for (let j = i; j < S; j++) { let v = 0; for (let p = 0; p < P; p++) v += A[i * P + p] * D[p] * D[p] * A[j * P + p]; Gm[i * S + j] = v; Gm[j * S + i] = v; }
+  let tr = 0; for (let i = 0; i < S; i++) tr += Gm[i * S + i];
+  for (let i = 0; i < S; i++) Gm[i * S + i] += 0.05 * tr / S;
+  const L = IS.cholesky(Gm, S), Minv = new Float64Array(S * S), col = new Float64Array(S);
+  for (let j = 0; j < S; j++) { col.fill(0); col[j] = 1; IS.cholSolve(L, S, col); for (let i = 0; i < S; i++) Minv[i * S + j] = col[i]; }
+  const fidx = new Int32Array(K);
+  for (let k = 0; k < K; k++) {
+    const ijk = [0, 1, 2].map(c2 => Math.round((G.voxRaw[3 * k + c2] - g.lo_mm[c2]) / g.spacing_mm - 0.5));
+    fidx[k] = (ijk[0] * ny + ijk[1]) * nz + ijk[2];
+  }
+  const Af = new Float32Array(S * Pf), Kwf = new Float32Array(Pf * S), mask = new Float32Array(Kf);
+  for (let k = 0; k < K; k++) {
+    mask[fidx[k]] = 1;
+    for (let c2 = 0; c2 < 3; c2++) {
+      const p = 3 * k + c2, pf = 3 * fidx[k] + c2;
+      for (let s = 0; s < S; s++) Af[s * Pf + pf] = A[s * P + p];
+      for (let s = 0; s < S; s++) { let v = 0; for (let i = 0; i < S; i++) v += A[i * P + p] * Minv[i * S + s]; Kwf[pf * S + s] = D[p] * D[p] * v; }
+    }
+  }
+  // frames: all on WebGPU; on WebAssembly only frames whose field rms is above 2 % of the beat's peak
+  const rms = new Float64Array(T); let rmax = 0;
+  for (let t = 0; t < T; t++) { let v = 0; for (let s = 0; s < S; s++) v += Bn[t * S + s] ** 2; rms[t] = Math.sqrt(v / S); rmax = Math.max(rmax, rms[t]); }
+  const names = ["mne_unet_ra", "unrolled_ra", "mne_unet", "unrolled"].filter(n => O.list[n]);
+  for (const name of names) {
+    await tick(`loading ${INV_MNAME[name]}…`);
+    let sess;
+    try { sess = await invSession(name); } catch (e) { out.netNote = "could not start ONNX Runtime: " + e.message; return; }
+    const frames = [];
+    for (let t = 0; t < T; t++) if (O.ep === "webgpu" || rms[t] > 0.02 * rmax) frames.push(t);
+    const Xh = new Float64Array(T * P), bs = 16;
+    const tA = new ort.Tensor("float32", Af, [S, Pf]), tK = new ort.Tensor("float32", Kwf, [Pf, S]), tM = new ort.Tensor("float32", mask, [Kf]);
+    for (let i0 = 0; i0 < frames.length; i0 += bs) {
+      const fr = frames.slice(i0, i0 + bs), n = fr.length, b = new Float32Array(n * S), sc = new Float64Array(n);
+      fr.forEach((t, j) => { sc[j] = rms[t] + 1e-6; for (let s = 0; s < S; s++) b[j * S + s] = Bn[t * S + s] / sc[j]; });
+      await tick(`${INV_MNAME[name]} (${O.ep === "webgpu" ? "WebGPU" : "WebAssembly"}): frame ${Math.min(i0 + n, frames.length)} / ${frames.length}`);
+      const res = await sess.run({ b: new ort.Tensor("float32", b, [n, S]), A: tA, Kw: tK, mask: tM });
+      const x = res.x.data;
+      fr.forEach((t, j) => { for (let k = 0; k < K; k++) for (let c2 = 0; c2 < 3; c2++) Xh[t * P + 3 * k + c2] = x[j * Pf + 3 * fidx[k] + c2] * sc[j]; });
+    }
+    invStore(out, name, Xh, X, T, P, G, iv.H.region);
+  }
+  out.netNote = `networks ran on ${O.ep === "webgpu" ? "WebGPU" : "WebAssembly (frames with field rms above 2 % of peak only; others left at zero)"}`;
+}
+window.invNets = invNets;
+
+// ---------------------------------------------------------------- custom arrays (recomputed in the browser)
+const INV_PHYS = ["MNE", "wMNE", "LORETA", "sLORETA"];
+function invV() { return iv.custom ? iv.custom.V : iv.V; }
+function invSens() { return iv.custom ? iv.custom.sensors : iv.H.sensors; }
+function invMetrics() { return iv.custom ? iv.custom.metrics : iv.beat.metrics; }
+function invMethods() { return iv.custom ? iv.custom.methods : iv.idx.methods; }
+function invSliderSens() {          // where the array set on the sliders sits (preview before recomputing)
+  const s = invReadSpec(), out = [];
+  for (let j = 0; j < s.ny; j++) for (let i = 0; i < s.nx; i++)
+    out.push([(i - (s.nx - 1) / 2) * s.spacing_mm + s.centre_mm[0], (j - (s.ny - 1) / 2) * s.spacing_mm + s.centre_mm[1], iv.H.skin_z_mm + s.standoff_mm]);
+  return out;
+}
+function invReadSpec() {
+  return { nx: +$("aNx").value, ny: +$("aNy").value, spacing_mm: +$("aSp").value, standoff_mm: +$("aSo").value,
+    centre_mm: [+$("aCx").value, +$("aCy").value], noise: +$("aNz").value / 1000 };
+}
+function invSpecLabels() {
+  const s = invReadSpec(), R = iv.idx && iv.idx.array_range;
+  $("aNxv").textContent = s.nx; $("aNyv").textContent = s.ny; $("aSpv").textContent = s.spacing_mm + " mm";
+  $("aSov").textContent = s.standoff_mm + " mm"; $("aCxv").textContent = s.centre_mm[0] + " mm"; $("aCyv").textContent = s.centre_mm[1] + " mm";
+  $("aNzv").textContent = (s.noise * 100).toFixed(1) + " %";
+  if (R) {
+    const out = s.nx < R.n[0] || s.nx > R.n[1] || s.ny < R.n[0] || s.ny > R.n[1] || s.spacing_mm < R.spacing_mm[0] || s.spacing_mm > R.spacing_mm[1]
+      || s.standoff_mm < R.standoff_mm[0] || s.standoff_mm > R.standoff_mm[1]
+      || Math.abs(s.centre_mm[0] - R.centre_mm[0]) > R.shift_mm || Math.abs(s.centre_mm[1] - R.centre_mm[1]) > R.shift_mm;
+    $("aStat").textContent = `${s.nx * s.ny} sensors` + (out ? " · outside the networks' training range" : "");
+  }
+}
+function invSetSpec(a, noise) {
+  $("aNx").value = a.nx; $("aNy").value = a.ny; $("aSp").value = a.spacing_mm; $("aSo").value = a.standoff_mm;
+  $("aCx").value = a.centre_mm[0]; $("aCy").value = a.centre_mm[1]; $("aNz").value = Math.round(noise * 1000); invSpecLabels();
+}
+function invIsDataset(s) {
+  const a = iv.idx.array;
+  return s.nx === a.nx && s.ny === a.ny && s.spacing_mm === a.spacing_mm && s.standoff_mm === a.standoff_mm
+    && s.centre_mm[0] === a.centre_mm[0] && s.centre_mm[1] === a.centre_mm[1] && Math.abs(s.noise - iv.idx.noise) < 1e-9;
+}
+async function invRecompute() {
+  const spec = iv.spec, H = iv.H, G = iv.G, b = iv.beat, V = iv.V;
+  const key = `${$("iHeart").value}|${b.file}|${JSON.stringify(spec)}|${$("aNets").checked}`;
+  iv.rcache = iv.rcache || new Map();
+  if (iv.rcache.has(key)) { iv.custom = iv.rcache.get(key); invAfterCustom(); return; }
+  const tick = async msg => { $("aStat").textContent = msg; await new Promise(r => setTimeout(r, 0)); };   // let the status paint
+  $("aGo").disabled = true;
+  const t0 = performance.now();
+  const T = H.t_ms.length, K = H.n_vox, P = 3 * K;
+  const sens = [];
+  for (let j = 0; j < spec.ny; j++) for (let i = 0; i < spec.nx; i++)
+    sens.push([(i - (spec.nx - 1) / 2) * spec.spacing_mm + spec.centre_mm[0], (j - (spec.ny - 1) / 2) * spec.spacing_mm + spec.centre_mm[1], H.skin_z_mm + spec.standoff_mm]);
+  const S = sens.length;
+  await tick("building the gain matrix…");
+  const A = IS.gain(sens, G.voxRaw);
+  const X = new Float64Array(T * P), tq = V["truth.q"], ts = V["truth.s"];
+  for (let t = 0; t < T; t++) for (let p = 0; p < P; p++) X[t * P + p] = tq[t * P + p] * ts[t];
+  let Bn, sigma, exact = invIsDataset(spec);
+  if (exact) { Bn = Float64Array.from(V.B); sigma = b.sigma; }
+  else {
+    const Bc = new Float64Array(T * S); let mx = 0;
+    for (let t = 0; t < T; t++) for (let s = 0; s < S; s++) { let v = 0; for (let p = 0; p < P; p++) v += A[s * P + p] * X[t * P + p]; Bc[t * S + s] = v; mx = Math.max(mx, Math.abs(v)); }
+    sigma = spec.noise * mx;
+    const g = IS.gauss(1000 * +$("iHeart").value + b.beat);
+    Bn = Bc.map(v => v + sigma * g());
+  }
+  if (!G.loreta) { await tick("factorising the LORETA prior (once per heart)…"); G.loreta = IS.loretaFactor(G.voxRaw, iv.idx.grid); }
+  const out = { V: { B: Float32Array.from(Bn), "truth.q": tq, "truth.s": ts }, metrics: {}, methods: [], sensors: sens, exact, spec };
+  const region = H.region;
+  for (const m of INV_PHYS) {
+    await tick(`solving ${m}…`);
+    const Xh = IS.solve(m, A, S, P, Bn, T, sigma, { loreta: G.loreta });
+    invStore(out, m, Xh, X, T, P, G, region);
+  }
+  if ($("aNets").checked) await invNets(out, { A, S, P, T, Bn, X, sens, tick });
+  out.seconds = (performance.now() - t0) / 1000;
+  iv.rcache.set(key, out);
+  iv.custom = out; $("aGo").disabled = false;
+  invAfterCustom();
+}
+function invStore(out, m, Xh, X, T, P, G, region) {
+  const q = IS.q8(Xh, T, P), fe = IS.frameErr(Xh, X, T, P);
+  out.V[m + ".q"] = q.q; out.V[m + ".s"] = q.s; out.V[m + ".cc"] = fe.cc; out.V[m + ".rel"] = fe.rel;
+  out.metrics[m] = IS.metrics(Xh, X, T, P, G.voxRaw, region);
+  out.methods.push(m);
+}
+function invAfterCustom() {
+  const c = iv.custom, s = c.spec;
+  if (!c.methods.includes(iv.meth)) iv.meth = c.methods.includes("unrolled_ra") ? "unrolled_ra" : c.methods.includes("unrolled") ? "unrolled" : "wMNE";
+  invMethodOptions();
+  $("iArrSum").textContent = `${s.nx}×${s.ny}, ${s.spacing_mm} mm pitch, ${s.standoff_mm} mm standoff, noise ${(s.noise * 100).toFixed(1)} % (recomputed${c.exact ? ", exact forward model" : ""})`;
+  $("aStat").textContent = `${s.nx * s.ny} sensors · ${c.methods.length} methods in ${c.seconds.toFixed(1)} s` + (c.netNote ? ` · ${c.netNote}` : "");
+  invTable(); invDraw();
+}
+function invMethodOptions() {
+  const ms = $("iMeth"), avail = invMethods();
+  for (const o of ms.querySelectorAll("option")) o.disabled = !avail.includes(o.value);
+  ms.value = iv.meth;
+}
+function invArrayInit() {
+  invSetSpec(iv.idx.array, iv.idx.noise);
+  for (const id of ["aNx", "aNy", "aSp", "aSo", "aCx", "aCy", "aNz"]) $(id).oninput = () => { invSpecLabels(); invDraw(); };
+  $("aGo").onclick = async () => { iv.spec = invReadSpec(); await invRecompute(); };
+  $("aReset").onclick = () => {
+    iv.spec = null; iv.custom = null; invSetSpec(iv.idx.array, iv.idx.noise);
+    if (!iv.idx.methods.includes(iv.meth)) iv.meth = "mne_unet";
+    invMethodOptions();
+    $("iArrSum").textContent = "8×8, 25 mm pitch (dataset array, precomputed)"; invTable(); invDraw();
+  };
 }
 
 // ---------------------------------------------------------------- tabs + lazy MathJax
@@ -1341,6 +1918,7 @@ $("tabViewer").onclick = () => showTab("viewer");
 $("tabModel").onclick = () => showTab("model");
 $("tabInv").onclick = () => showTab("inv");
 $("physLink").onclick = (e) => { e.preventDefault(); showTab("model"); };
+$("ecgLink").onclick = (e) => { e.preventDefault(); showTab("model"); setTimeout(() => { const h = $("m-ecg"); if (h) h.scrollIntoView(); }, 50); };
 if (location.hash.startsWith("#model") || location.hash.startsWith("#m-")) showTab("model");
 else if (location.hash.startsWith("#inverse")) showTab("inv");
 

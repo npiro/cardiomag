@@ -106,3 +106,33 @@ def test_all_physics_solvers_run():
     for name, S in PHYSICS.items():
         X = S().setup(A, c, mask, grid).solve(B, 0.01 * np.abs(B).max())
         assert X.shape == (B.shape[0], A.shape[1]) and np.isfinite(X).all(), name
+
+
+def test_array_sensors_layout():
+    from cardiomag.inverse.nets import DATA_STANDOFF_MM, array_sensors
+    d = dict(sensors=np.array([[0.0, 0.0, 0.07]]))
+    spec = dict(nx=3, ny=2, spacing_mm=20.0, standoff_mm=30.0, centre_mm=(-10.0, 5.0))
+    s = array_sensors(d, spec)
+    assert s.shape == (6, 3)
+    assert np.allclose(s[:, 2], 0.07 - DATA_STANDOFF_MM * 1e-3 + 0.03)
+    assert np.allclose(s[:, :2].mean(0), [-0.010, 0.005])
+    assert np.allclose(np.diff(np.unique(s[:, 0])), 0.02)
+
+
+def test_portable_nets_match_batched_models():
+    torch = pytest.importorskip("torch")
+    from cardiomag.inverse import nets as N
+    from cardiomag.inverse.onnx_export import Portable
+    torch.manual_seed(0)
+    shape, S = (5, 4, 6), 9
+    K = int(np.prod(shape))
+    A = torch.randn(S, 3 * K) * 0.1
+    Kw = torch.randn(3 * K, S) * 0.1
+    mask = (torch.rand(K) > 0.3).float()
+    b = torch.randn(3, S)
+    for cls in (N.MNEUNet, N.Unrolled):
+        m = cls(S, 3 * K).eval()
+        with torch.no_grad():
+            ref = m(b, A[None].expand(3, -1, -1), Kw[None].expand(3, -1, -1), mask[None].expand(3, -1), shape)
+            got = Portable(m, shape)(b, A, Kw, mask)
+        assert torch.allclose(ref, got, atol=1e-5, rtol=1e-4), cls.__name__

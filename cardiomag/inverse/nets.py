@@ -11,7 +11,9 @@ forward model is 1-homogeneous, so the net works on b/s and its output is scaled
                x <- x + CNN_k([x, eta_k A^T (A x - b), mask]); trained with the data and physics losses
 
 A (S, 3K) is the per-heart point-dipole gain on the full grid (zero columns outside the heart mask), so
-the physics-informed models use each test heart's own anatomy and sensor positions.
+the physics-informed models use each test heart's own anatomy and sensor positions. mne_unet and unrolled
+never see the sensors directly (only through A and the wMNE kernel), so they accept any array; the
+"_ra" variants are trained on random arrays (see `random_array`) to make that work in practice.
 """
 from __future__ import annotations
 
@@ -37,10 +39,14 @@ from .solvers import depth_weights
 class HeartOps:
     """Per-heart operators on the full grid: gain A (S,3K), wMNE kernel Kw (3K,S), mask (K,)."""
 
-    def __init__(self, d, grid: SourceGrid, lam_rel=0.05):
+    def __init__(self, d, grid: SourceGrid, lam_rel=0.05, sensors=None, normals=None):
         self.mask = d["mask"].astype(bool)
         c = grid.centres()[self.mask]
-        Am = gain(c, d["sensors"], d["normals"]) * 1e3                      # pT per nA m
+        sensors = d["sensors"] if sensors is None else sensors
+        normals = np.tile([0.0, 0.0, 1.0], (sensors.shape[0], 1)) if normals is None and sensors is not d["sensors"] \
+            else (d["normals"] if normals is None else normals)
+        Am = gain(c, sensors, normals) * 1e3                                # pT per nA m
+        self.Am = Am
         S, K = Am.shape[0], grid.n
         cols = np.flatnonzero(np.repeat(self.mask, 3))
         self.A = np.zeros((S, 3 * K), np.float32)
@@ -52,6 +58,30 @@ class HeartOps:
         self.Kw = np.zeros((3 * K, S), np.float32)
         self.Kw[cols] = Kw
         self.cols = cols
+
+
+# Random arrays for the "_ra" models (and the range the viewer allows): Bz grids, flat chest.
+ARRAY_RANGE = dict(n=(4, 12), spacing_mm=(10.0, 40.0), standoff_mm=(5.0, 40.0), shift_mm=50.0,
+                   centre_mm=(-20.0, 15.0))
+DATA_STANDOFF_MM = 10.0     # the dataset's array (cardiomag.inverse.simulate.ARRAY)
+
+
+def random_array(rng):
+    R = ARRAY_RANGE
+    return dict(nx=int(rng.integers(R["n"][0], R["n"][1] + 1)), ny=int(rng.integers(R["n"][0], R["n"][1] + 1)),
+                spacing_mm=float(rng.uniform(*R["spacing_mm"])), standoff_mm=float(rng.uniform(*R["standoff_mm"])),
+                centre_mm=(R["centre_mm"][0] + float(rng.uniform(-R["shift_mm"], R["shift_mm"])),
+                           R["centre_mm"][1] + float(rng.uniform(-R["shift_mm"], R["shift_mm"]))))
+
+
+def array_sensors(d, spec):
+    """Sensor positions (S, 3) in m for a grid spec on heart d (flat chest: its skin plane is the dataset's
+    sensor plane minus the dataset standoff)."""
+    z_skin = float(d["sensors"][0, 2]) - DATA_STANDOFF_MM * 1e-3
+    gx = (np.arange(spec["nx"]) - (spec["nx"] - 1) / 2) * spec["spacing_mm"] + spec["centre_mm"][0]
+    gy = (np.arange(spec["ny"]) - (spec["ny"] - 1) / 2) * spec["spacing_mm"] + spec["centre_mm"][1]
+    X, Y = np.meshgrid(gx, gy)
+    return np.column_stack([X.ravel() * 1e-3, Y.ravel() * 1e-3, np.full(X.size, z_skin + spec["standoff_mm"] * 1e-3)])
 
 
 def load_split(root, hearts, grid):
@@ -88,6 +118,7 @@ class FrameSet:
         self.J = torch.tensor(np.concatenate(Js), device=device)
         self.h = torch.tensor(hid, device=device)
         self.peak = torch.tensor(peak, device=device, dtype=torch.float32)
+        self.frames = [torch.nonzero(self.h == i).squeeze(1) for i in range(len(hearts))]
         self.A = torch.tensor(np.stack([d["ops"].A for d in hearts]), device=device)      # (H,S,3K)
         self.Kw = torch.tensor(np.stack([d["ops"].Kw for d in hearts]), device=device)    # (H,3K,S)
         self.M = torch.tensor(np.stack([d["ops"].mask for d in hearts]), device=device, dtype=torch.float32)
@@ -189,8 +220,10 @@ class Unrolled(nn.Module):
         return x
 
 
-MODELS = {"mlp": MLP, "mlp_pi": MLP, "mne_unet": MNEUNet, "unrolled": Unrolled}
-PHYS_W = {"mlp": 0.0, "mlp_pi": 1.0, "mne_unet": 0.0, "unrolled": 1.0}
+MODELS = {"mlp": MLP, "mlp_pi": MLP, "mne_unet": MNEUNet, "unrolled": Unrolled,
+          "mne_unet_ra": MNEUNet, "unrolled_ra": Unrolled}
+PHYS_W = {"mlp": 0.0, "mlp_pi": 1.0, "mne_unet": 0.0, "unrolled": 1.0, "mne_unet_ra": 0.0, "unrolled_ra": 1.0}
+P_DATA_ARRAY = 0.25          # _ra training: share of batches on the dataset's own array (exact forward model)
 
 
 # ------------------------------------------------------------------------------------------ training
@@ -202,6 +235,29 @@ def _batch(fs, idx, gen, noise=(0.002, 0.05)):
     bn = b + torch.randn(b.shape, device=b.device, generator=gen) * r * fs.peak[idx].unsqueeze(1)
     s = bn.norm(dim=1, keepdim=True) / math.sqrt(b.shape[1]) + 1e-6
     return bn / s, fs.J[idx] / s, fs.h[idx]
+
+
+def _ops_t(d, grid, sensors, device):
+    o = HeartOps(d, grid, sensors=sensors)
+    return (torch.tensor(o.A, device=device).unsqueeze(0), torch.tensor(o.Kw, device=device).unsqueeze(0))
+
+
+def _batch_array(fs, hearts, grid, gen, rng, bs, device, spec=None, h=None, idx=None, noise=(0.002, 0.05)):
+    """Batch from one heart on a (random) array; field from the grid forward model, B = A x."""
+    if h is None:
+        h = int(rng.integers(len(hearts)))
+        fr = fs.frames[h]
+        idx = fr[torch.randint(len(fr), (bs,), device=device, generator=gen)]
+    spec = spec or random_array(rng)
+    A, Kw = _ops_t(hearts[h], grid, array_sensors(hearts[h], spec), device)
+    J = fs.J[idx]
+    b = J @ A[0].T
+    lo, hi = math.log(noise[0]), math.log(noise[1])
+    r = torch.exp(torch.rand(len(idx), 1, device=device, generator=gen) * (hi - lo) + lo)
+    bn = b + torch.randn(b.shape, device=device, generator=gen) * r * b.abs().max()
+    s = bn.norm(dim=1, keepdim=True) / math.sqrt(b.shape[1]) + 1e-6
+    n = len(idx)
+    return bn / s, J / s, A.expand(n, -1, -1), Kw.expand(n, -1, -1), fs.M[h].unsqueeze(0).expand(n, -1)
 
 
 def train_model(name, train_hearts, val_hearts, grid, out_dir, device="cpu", epochs=20, bs=64, lr=1e-3,
@@ -218,7 +274,22 @@ def train_model(name, train_hearts, val_hearts, grid, out_dir, device="cpu", epo
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=lr, total_steps=steps)
     gen = torch.Generator(device=device).manual_seed(seed)
     wph = PHYS_W[name]
+    ra = name.endswith("_ra")
+    rng = np.random.default_rng(seed)
     hist, best, t0 = [], float("inf"), time.time()
+    # fixed validation arrays for _ra models (plus the dataset array)
+    vspecs = [random_array(np.random.default_rng(1000 + i)) for i in range(4)] if ra else []
+
+    def step(bn, J, A, Kw, M):
+        x = model(bn, A, Kw, M, grid.shape)
+        if name in ("mlp", "mlp_pi"):
+            x = x * xs
+        loss_d = ((x - J) ** 2).sum(1).mean() / (J ** 2).sum(1).mean()
+        loss = loss_d
+        if wph:
+            r = torch.bmm(A, x.unsqueeze(2)).squeeze(2) - bn
+            loss = loss + wph * (r ** 2).sum(1).mean() / (bn ** 2).sum(1).mean()
+        return loss, loss_d
 
     def run(fs, idx, train):
         bn, J, h = _batch(fs, idx, gen)
@@ -238,7 +309,10 @@ def train_model(name, train_hearts, val_hearts, grid, out_dir, device="cpu", epo
         perm = torch.randperm(len(tr), device=device, generator=gen)
         tl = 0.0
         for i in range(0, len(tr), bs):
-            loss, _ = run(tr, perm[i:i + bs], True)
+            if ra and rng.random() > P_DATA_ARRAY:
+                loss, _ = step(*_batch_array(tr, train_hearts, grid, gen, rng, bs, device))
+            else:
+                loss, _ = run(tr, perm[i:i + bs], True)
             opt.zero_grad(); loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step(); sched.step()
@@ -249,11 +323,22 @@ def train_model(name, train_hearts, val_hearts, grid, out_dir, device="cpu", epo
             for i in range(0, len(va), 256):
                 vl.append(run(va, torch.arange(i, min(i + 256, len(va)), device=device), False)[1].item())
             vl = float(np.mean(vl))
+            if ra:          # mean over the dataset array and the fixed random validation arrays
+                vg = torch.Generator(device=device).manual_seed(7)
+                vr = []
+                for sp_ in vspecs:
+                    for hh in range(len(val_hearts)):
+                        fr = va.frames[hh]
+                        for j in range(0, len(fr), 256):
+                            vr.append(step(*_batch_array(va, val_hearts, grid, vg, rng, 0, device, spec=sp_, h=hh,
+                                                         idx=fr[j:j + 256]))[1].item())
+                vl = 0.5 * (vl + float(np.mean(vr)))
         hist.append(dict(epoch=ep, train=tl / len(tr), val_rel_mse=vl))
         log(f"  [{name}] epoch {ep + 1}/{epochs} train {tl / len(tr):.4f} val rel-MSE {vl:.4f} ({time.time() - t0:.0f}s)")
         if vl < best:
             best = vl
-            torch.save(dict(state=model.state_dict(), name=name, xs=xs, S=S, K3=K3), out_dir / "model.pt")
+            torch.save(dict(state=model.state_dict(), name=name, xs=xs, S=S, K3=K3,
+                            array_range=ARRAY_RANGE if ra else None), out_dir / "model.pt")
     json.dump(dict(name=name, history=hist, best_val=best, n_train=len(tr), n_val=len(va), seconds=time.time() - t0),
               open(out_dir / "train.json", "w"), indent=2)
     return out_dir / "model.pt"

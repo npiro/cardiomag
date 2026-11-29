@@ -22,6 +22,7 @@ import numpy as np
 from ..io import hearts as H
 from ..io import meshio
 from ..io.mcg import load_kiel, load_ptb
+from ..physics import ecg as ECG
 from ..physics import leadfield as lf
 from ..physics.sensors import default_centre_mm, kiel36_layout, ptb49_layout
 from ..sim.eikonal import vm_from_at
@@ -110,6 +111,10 @@ def _skin(h):
         return dict(type="map", x0=g.x0 * 1e3, y0=g.y0 * 1e3, step=g.step * 1e3, ny=grid.shape[0], nx=grid.shape[1],
                     grid=_b64(np.nan_to_num(grid, nan=-9999).astype(np.float32)))
     return dict(type="flat", z=h.skin_fn.z * 1e3)
+
+
+def _ecg_spec():
+    return dict(sigma=ECG.SIGMA_TORSO, electrodes={k: list(v) for k, v in ECG.ELECTRODES_MM.items()}, leads=ECG.LEADS)
 
 
 def artifact_body(html: str) -> str:
@@ -220,7 +225,7 @@ def build(out: Path, quick=False, seed=0, artifact=False):
     centres = {f"{k}|{p}": default_centre_mm(k, p) for k in ("atria", "ventricles", "whole")
                for p in ("grid", "ptb49", "kiel36")}
     payload = dict(sources=sources, measured=measured, skins=skins, surfaces=surfaces, presets=presets, centres=centres,
-                   k_cal=lf.K_CAL, version="0.1")
+                   k_cal=lf.K_CAL, version="0.1", ecg=_ecg_spec())
     html = TEMPLATE.read_text().replace("/*__DATA__*/null", json.dumps(payload))
     if artifact:
         html = artifact_body(html)
@@ -240,6 +245,9 @@ def main(argv=None):
         import re
         old = Path(a.from_html).read_text()
         data = re.search(r"const DATA = (\{.*?\});\nconst \$ =", old, re.S).group(1)
+        d = json.loads(data)
+        d["ecg"] = _ecg_spec()                    # keep the ECG electrode table in sync with physics/ecg.py
+        data = json.dumps(d)
         html = TEMPLATE.read_text().replace("/*__DATA__*/null", data)
         Path(a.out).write_text(artifact_body(html) if a.artifact else html)
         print(f"[viewer] {a.out} re-templated from {a.from_html}")

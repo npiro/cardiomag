@@ -114,7 +114,9 @@ against the simulated currents.
 cardiomag-inverse-data --out data/inverse/whole_grid64 --hearts 01-20 --beats 2   # ~10 min, 4 workers
 cardiomag-inverse-bench --data data/inverse/whole_grid64 --out runs/inverse/bench  # trains + evaluates
 cardiomag-inverse-bench --out runs/inverse/bench --figures-only                    # redraw tables/figures
+cardiomag-inverse-arrays --bench runs/inverse/bench --out runs/inverse/arrays    # array-agnostic nets + array sweep
 cardiomag-inverse-export --bench runs/inverse/bench --out viewer/inv                # reconstructions for the viewer
+python -m cardiomag.inverse.onnx_export --bench runs/inverse/bench --out viewer/inv/nets   # nets for the browser
 ```
 
 **Setup:**
@@ -147,7 +149,28 @@ cardiomag-inverse-export --bench runs/inverse/bench --out viewer/inv            
 The equations and the results are in the viewer's **Model & methods** tab. The **Inverse** tab plays back
 the true and reconstructed currents for every test heart, scenario and method side by side; its data
 (`viewer/inv/`, about 75 MB, 2.4 MB per beat) is loaded on demand, so it works on GitHub Pages or any web
-server but not in the single-file claude.ai artifact.
+server but not in the single-file claude.ai artifact. Its *Sensor array* panel recomputes the inverse for
+an array you choose, in the browser: MNE, wMNE, LORETA and sLORETA are ported to JavaScript, and the
+physics-informed networks run as ONNX graphs (ONNX Runtime Web, WebGPU or WebAssembly). `mne_unet_ra` and
+`unrolled_ra` are the same networks trained on random arrays (4-12 x 4-12 sensors, 10-40 mm pitch,
+5-40 mm standoff), which is what makes them usable on other arrays; `onnx` and `onnxruntime` are only
+needed for the export.
+
+## 12-lead ECG
+
+`cardiomag.physics.ecg` turns the same current dipoles into a standard 12-lead ECG: potentials on the chest
+of a homogeneous half-space torso (sigma 0.2 S/m), V1-V6 at their anatomical positions, limb electrodes at
+the Mason-Likar torso positions, V1-V6 against Wilson's central terminal. The viewer shows it for every
+simulated source.
+
+```python
+from cardiomag.physics import ecg
+L = ecg.ecg12(m, centres, heart.skin_fn)      # m (T, V, 3) dipoles in A m -> {"I": ..., "V6": ...} in mV
+```
+
+Known bias: the simplified ventricular conduction system gives a right-superior-posterior QRS axis (about
++-170 deg in the frontal plane) and a superior T wave, so normal beats do not look like normal ECGs; P waves
+and QRS durations are plausible. Details in the viewer's Model & methods tab (section 14).
 
 ## Remote GPUs
 

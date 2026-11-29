@@ -23,10 +23,11 @@ import numpy as np
 
 from .bench import SPLIT, _device
 from .grid import SourceGrid, gain
+from .metrics import compare
 from .solvers import PHYSICS
 
 METHODS = ["MNE", "wMNE", "LORETA", "sLORETA", "LCMV", "L21", "ECD", "ModelFit", "mlp", "mlp_pi", "mne_unet",
-           "unrolled"]
+           "unrolled", "mne_unet_ra", "unrolled_ra"]
 SHOW = ["rel_err_xy", "cc_xy", "cc_xy_40mm", "loc_err_mm", "dip_ang_deg", "region_cc", "at_err_ms"]
 
 
@@ -73,12 +74,19 @@ def main(argv=None):
                                                                if r.get(k) not in (None, "")}
     nets = {}
     ml = [m for m in methods if (bench / "models" / m / "model.pt").exists()]
+    methods = [m for m in methods if m in PHYSICS or m == "ModelFit" or m in ml]
     if ml:
         from . import nets as N
         dev = _device(a.device)
         nets = {m: N.NetSolver(bench / "models" / m / "model.pt", device=dev) for m in ml}
 
-    index = dict(noise=nz, methods=methods, metrics=SHOW, hearts={})
+    from .nets import ARRAY_RANGE, DATA_STANDOFF_MM
+    from .simulate import ARRAY
+    index = dict(noise=nz, methods=methods, metrics=SHOW, hearts={},
+                 grid=dict(lo_mm=list(grid.lo_mm), shape=list(grid.shape), spacing_mm=grid.spacing_mm),
+                 array=dict(nx=ARRAY["nx"], ny=ARRAY["ny"], spacing_mm=ARRAY["spacing_mm"],
+                            standoff_mm=ARRAY["standoff_mm"], centre_mm=list(ARRAY["centre_mm"])),
+                 array_range=ARRAY_RANGE)
     for cid in SPLIT["test"]:
         f = Path(a.data) / f"{cid}.npz"
         if not f.exists():
@@ -128,17 +136,24 @@ def main(argv=None):
                 X = solvers[m].solve(Bn, sigma)
                 s, q = _q8(X); put(f"{m}.s", s); put(f"{m}.q", q)
                 rel, cc = _frame_err(X, J); put(f"{m}.rel", rel); put(f"{m}.cc", cc)
+                if (cid, b, m) not in res:          # not in the benchmark (e.g. the _ra nets): score it here
+                    T = J.shape[0]
+                    met = compare(X.reshape(T, -1, 3), J.reshape(T, -1, 3), c, d["t_ms"], d["phase"][b],
+                                  d["region"][mask], d["vat"][b][mask])
+                    res[(cid, b, m)] = {k: float(met[k]) for k in SHOW if k in met}
                 if m == "ModelFit":
                     post = {k: round(v, 4) for k, v in solvers[m].posterior.items()}
             fn = f"{cid}_{lab}.bin"
             (out / fn).write_bytes(gzip.compress(b"".join(parts), 6))
             nrm = np.linalg.norm(J.reshape(J.shape[0], -1, 3), axis=2).sum(1)
             beats.append(dict(label=lab, beat=b, file=fn, layout=layout, phase=[float(x) for x in d["phase"][b]],
+                              sigma=float(sigma),
                               energy=(nrm / nrm.max()).round(4).tolist(), posterior=post,
                               metrics={m: res.get((cid, b, m), {}) for m in methods}))
             print(f"  heart {cid} {lab}: {(out / fn).stat().st_size / 1e6:.2f} MB", flush=True)
         index["hearts"][cid] = dict(surface=surf, vox=_b64((c * 1e3).astype(np.float32)), n_vox=int(c.shape[0]),
                                     sensors=(d["sensors"] * 1e3).round(2).tolist(), t_ms=d["t_ms"].tolist(),
+                                    skin_z_mm=float(d["sensors"][0, 2] * 1e3 - DATA_STANDOFF_MM),
                                     region=d["region"][mask].astype(int).tolist(), beats=beats)
     (out / "index.json").write_text(json.dumps(index))
     tot = sum(p.stat().st_size for p in out.iterdir())
