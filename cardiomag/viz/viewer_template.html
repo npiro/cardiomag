@@ -108,7 +108,31 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .pd-lin { font-size: 13px; font-weight: 650; fill: var(--accent); }
 #model nav.toc a { color: var(--accent); text-decoration: none; }
 #model nav.toc ol { margin: 0; padding-left: 20px; }
+#inv { max-width: 1600px; margin: 0 auto; padding-block: 16px 28px; padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 16px; }
+#inv .bar3 { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+#inv .bar3 label { color: var(--muted); font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+#invBody { display: flex; flex-direction: column; gap: 16px; }
+#inv .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+#inv .three { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr); gap: 16px; }
+#inv canvas.v3 { width: 100%; height: 440px; display: block; cursor: grab; touch-action: none; }
+#ierr { height: 190px; }
+#imap { height: 260px; }
+#inv table { border-collapse: collapse; width: 100%; font-size: 13px; display: block; overflow-x: auto; }
+#inv th, #inv td { border-bottom: 1px solid var(--line); padding: 5px 12px 5px 0; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#inv th:first-child, #inv td:first-child { text-align: left; }
+#inv th { color: var(--muted); font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; }
+#inv tbody tr { cursor: pointer; }
+#inv tbody tr:hover { background: var(--bg); }
+#inv tbody tr.on { background: var(--accent-soft); }
+#inv td.best { font-weight: 700; }
+#inv .post { display: grid; grid-template-columns: minmax(110px, 180px) 1fr 44px; gap: 4px 8px; align-items: center; font-size: 12.5px; margin-top: 6px; max-width: 640px; }
+#inv .post .b { height: 8px; border-radius: 4px; background: var(--accent); }
+#inv .post .b.true { background: var(--sensor); }
+#invMsg { padding: 40px 0; color: var(--muted); text-align: center; }
 @media (max-width: 960px) {
+  #inv { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 12px; }
+  #inv .pair, #inv .three { grid-template-columns: 1fr; }
+  #inv canvas.v3 { height: 340px; }
   main { grid-template-columns: 1fr; padding-block: 12px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
   #view3d { height: 420px; }
   header { padding-block: 12px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
@@ -131,6 +155,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
   </div>
   <nav class="tabs" role="tablist" aria-label="Sections">
     <button role="tab" id="tabViewer" aria-selected="true" aria-controls="viewerPanel">Viewer</button>
+    <button role="tab" id="tabInv" aria-selected="false" aria-controls="inv">Inverse</button>
     <button role="tab" id="tabModel" aria-selected="false" aria-controls="model">Model &amp; methods</button>
   </nav>
   <button id="theme" title="Toggle light/dark">◐</button>
@@ -213,6 +238,46 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
     <p class="note">Changes made here: meshes re-oriented into a body frame; activation re-simulated with an eikonal model (healthy and abnormal scenarios); currents and magnetic fields computed with cardiomag; recordings reduced to R-peak-aligned median beats and resampled to 2 ms. The Kiel-derived beats in this page are adapted material shared under CC BY-SA 4.0. Research visualisation only, not for clinical use.</p>
   </section>
 </main>
+
+<section id="inv" role="tabpanel" aria-labelledby="tabInv" hidden>
+  <div class="card">
+    <div class="bar3">
+      <label>heart <select id="iHeart"></select></label>
+      <label>scenario <select id="iBeat"></select></label>
+      <label>method <select id="iMeth"></select></label>
+      <div class="timebar" style="flex:1 1 320px">
+        <button id="iPlay" aria-label="Play">▶</button>
+        <input id="iTime" type="range" min="0" max="1" value="0" aria-label="Time">
+        <span class="tlabel" id="iTlabel">0 ms</span>
+      </div>
+    </div>
+    <p class="note" id="iNote">Loading reconstructions…</p>
+  </div>
+  <div id="invMsg" hidden></div>
+  <div id="invBody" hidden>
+    <div class="pair">
+      <div class="card"><h2>True currents <span class="stats" id="iTstat"></span></h2><canvas class="v3" id="iTrue" aria-label="True currents, 3D: drag to rotate, scroll to zoom"></canvas></div>
+      <div class="card"><h2><span id="iMname">Reconstruction</span> <span class="stats" id="iRstat"></span></h2><canvas class="v3" id="iRec" aria-label="Reconstructed currents, 3D: drag to rotate, scroll to zoom"></canvas></div>
+    </div>
+    <div class="toggles" style="margin-top:-8px">
+      <label><input type="checkbox" id="iSurf" checked> heart surface</label>
+      <label><input type="checkbox" id="iAuto"> scale each panel separately</label>
+      <span>arrows: largest 10 mm voxel current dipoles, on the true field's scale unless ticked · drag to rotate · scroll to zoom</span>
+      <span style="margin-left:auto"><button id="iFront">front</button> <button id="iSide">side</button></span>
+    </div>
+    <div class="three">
+      <div class="card"><h2>Error over the beat <span class="stats" id="iEstat"></span></h2><canvas class="chart" id="ierr"></canvas>
+        <div class="legend"><span style="color:var(--accent)">━ correlation with the true currents (xy), per frame</span><span>┅ true current magnitude</span></div></div>
+      <div class="card"><h2>Measured field (input) <span class="stats" id="iMstat"></span></h2><canvas class="chart" id="imap"></canvas>
+        <div class="legend"><span>−</span><span class="bar" id="idivbar"></span><span>+</span><span>Bz with noise</span></div></div>
+    </div>
+    <div class="card"><h2>All methods on this beat</h2>
+      <table><thead id="iThead"></thead><tbody id="iTbody"></tbody></table>
+      <p class="note">Whole-beat metrics from the benchmark (same noise realisation); best value in bold. Click a row to show that method. ModelFit uses the simulator itself as prior, so it is an upper bound here: the test beats come from the same simulator family.</p>
+      <div id="iPost"></div>
+    </div>
+  </div>
+</section>
 
 <article id="model" role="tabpanel" aria-labelledby="tabModel" hidden>
 <h2>Model &amp; methods</h2>
@@ -497,7 +562,7 @@ The posterior weight per class is also a diagnosis. ModelFit can recover silent 
 <li><b>ModelFit is the strongest prior when the model is right.</b> Correlation is 0.93, centroid error 2.8 mm and activation-time error 3.4 ms, almost at the floor. Its class posterior is correct for 64 % of beats: always for AV block, LBBB, RBBB and long QT, but it often confuses normal, interatrial block, ectopic atrial and small scars, which produce nearly identical fields. The open question is how much of this survives model mismatch on real hearts.</li>
 <li><b>Noise is not the bottleneck.</b> Going from 0.5 % to 2 % noise costs 0.01–0.03 correlation for every method. The limit is the information in a single \(B_z\) plane, not the sensor noise.</li>
 </ul>
-<p>Reproduce with <code>cardiomag-inverse-data</code> and <code>cardiomag-inverse-bench</code> (see the README); training the four networks takes about 1.6 h on an Apple-silicon GPU.</p>
+<p>The <b>Inverse</b> tab plays back the true and reconstructed currents side by side for every test heart, scenario and method, with the per-frame correlation and the input field. Reproduce with <code>cardiomag-inverse-data</code>, <code>cardiomag-inverse-bench</code> and <code>cardiomag-inverse-export</code> (see the README); training the four networks takes about 1.6 h on an Apple-silicon GPU.</p>
 
 <h3 id="m-measured">14. Measured recordings</h3>
 <p><b>PTB</b>: 49-channel SQUID system, one healthy volunteer. <b>Kiel</b>: optically pumped magnetometers (OPMs), 7 healthy subjects, with sensor positions from the recording headers. Kiel channels measure \(-B_y\) in the device frame, mapped to \(+B\) anterior. Processing: greedy multichannel R-peak detection, median beat over all beats (−450 to +550 ms around R, baseline from the TP segment), P- and QRS-onset detection, resampled to 2 ms. Signs and axes were inferred from QRS map orientation, because they are not documented.</p>
@@ -771,7 +836,7 @@ function draw3d() {
   }
 }
 
-function drawSurface(S, W, H, scale, svf) {  // svf: Vm per vertex (0..254, 255 = no data) or null
+function drawSurface(S, W, H, scale, svf, g = ctx) {  // svf: Vm per vertex (0..254, 255 = no data) or null
   const n = S.v.length / 3, P = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { const p = project([S.v[3 * i], S.v[3 * i + 1], S.v[3 * i + 2]], W, H, scale); P[3 * i] = p[0]; P[3 * i + 1] = p[1]; P[3 * i + 2] = p[2]; }
   const order = new Array(S.nf);
@@ -798,8 +863,8 @@ function drawSurface(S, W, H, scale, svf) {  // svf: Vm per vertex (0..254, 255 
       for (const v of [a, b, c]) if (svf[v] !== 255) { q += svf[v]; nq++; }
       if (nq) { col = vmRGB(q / nq * 255 / 254); alpha = 0.92; }
     }
-    ctx.fillStyle = `rgba(${Math.round(col[0] * sh)},${Math.round(col[1] * sh)},${Math.round(col[2] * sh)},${alpha})`;
-    ctx.beginPath(); ctx.moveTo(P[3 * a], P[3 * a + 1]); ctx.lineTo(P[3 * b], P[3 * b + 1]); ctx.lineTo(P[3 * c], P[3 * c + 1]); ctx.closePath(); ctx.fill();
+    g.fillStyle = `rgba(${Math.round(col[0] * sh)},${Math.round(col[1] * sh)},${Math.round(col[2] * sh)},${alpha})`;
+    g.beginPath(); g.moveTo(P[3 * a], P[3 * a + 1]); g.lineTo(P[3 * b], P[3 * b + 1]); g.lineTo(P[3 * c], P[3 * c + 1]); g.closePath(); g.fill();
   }
 }
 
@@ -1002,6 +1067,253 @@ function tick(ts) {
   requestAnimationFrame(tick);
 }
 
+// ---------------------------------------------------------------- inverse tab (data in inv/, loaded on demand)
+const INV_BASE = "inv/";
+const INV_NICE = { normal: "normal sinus beat", av_block: "1st-degree AV block", lbbb: "left bundle branch block",
+  rbbb: "right bundle branch block", scar: "LV scar", ia_block: "interatrial block", ectopic_atrial: "ectopic atrial focus",
+  long_qt: "long QT" };
+const INV_MNAME = { MNE: "MNE (minimum norm)", wMNE: "wMNE (depth-weighted)", LORETA: "LORETA (smooth)", sLORETA: "sLORETA",
+  LCMV: "LCMV (beamformer)", L21: "L21 (sparse)", ECD: "ECD (one dipole)", ModelFit: "ModelFit (simulator prior)",
+  mlp: "MLP", mlp_pi: "MLP + physics loss", mne_unet: "wMNE + 3D U-Net", unrolled: "Unrolled physics net" };
+const INV_GROUPS = [["Physics-based", ["MNE", "wMNE", "LORETA", "sLORETA", "LCMV", "L21", "ECD"]], ["Model-based", ["ModelFit"]],
+  ["Machine learning", ["mlp", "mlp_pi", "mne_unet", "unrolled"]]];
+const INV_MET = { rel_err_xy: ["rel. err", -1, 2], cc_xy: ["corr", 1, 2], cc_xy_40mm: ["corr 40 mm", 1, 2],
+  loc_err_mm: ["centroid mm", -1, 1], dip_ang_deg: ["vector °", -1, 1], region_cc: ["chamber corr", 1, 2], at_err_ms: ["activation ms", -1, 1] };
+const iv = { idx: null, meth: "mne_unet", t: 0, playing: false, zoom: 1, files: new Map(), hearts: new Map() };
+
+async function gunzipMaybe(buf) {
+  const u = new Uint8Array(buf, 0, 2);
+  if (u[0] !== 0x1f || u[1] !== 0x8b) return buf;            // already decoded by the server
+  const s = new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return await new Response(s).arrayBuffer();
+}
+function invMsg(html) { $("invMsg").hidden = !html; $("invMsg").innerHTML = html || ""; $("invBody").hidden = !!html; }
+async function invOpen() {
+  if (iv.idx) { invDraw(); return; }
+  if (iv.loading) return;
+  iv.loading = true;
+  try {
+    const r = await fetch(INV_BASE + "index.json");
+    if (!r.ok) throw new Error(r.status);
+    iv.idx = await r.json();
+  } catch (e) {
+    invMsg('The reconstructions are separate files that this copy of the viewer does not include. Open the ' +
+      '<a href="https://npiro.github.io/cardiomag/#inverse" target="_blank" rel="noopener" style="color:var(--accent)">GitHub Pages viewer</a>, ' +
+      'or generate them with <code>cardiomag-inverse-export</code> next to a local build.');
+    iv.loading = false; return;
+  }
+  const I = iv.idx;
+  const hs = $("iHeart");
+  for (const cid of Object.keys(I.hearts)) { const o = document.createElement("option"); o.value = cid; o.textContent = `${cid} (test)`; hs.appendChild(o); }
+  const ms = $("iMeth");
+  for (const [lab, list] of INV_GROUPS) {
+    const og = document.createElement("optgroup"); og.label = lab;
+    for (const m of list) if (I.methods.includes(m)) { const o = document.createElement("option"); o.value = m; o.textContent = INV_MNAME[m] || m; og.appendChild(o); }
+    if (og.children.length) ms.appendChild(og);
+  }
+  if (!I.methods.includes(iv.meth)) iv.meth = I.methods[0];
+  ms.value = iv.meth;
+  $("iNote").textContent = `Held-out test hearts 17–20 (never seen in training), first beat of each scenario. Input: an 8×8 Bz array ` +
+    `(25 mm pitch, 10 mm above the chest) with white noise of ${(I.noise * 100).toFixed(1)} % of the beat's peak |B|. ` +
+    `Currents are stored at 8-bit precision per frame for display.`;
+  $("idivbar").style.background = `linear-gradient(90deg, ${[-1, -.5, 0, .5, 1].map(divColor).join(",")})`;
+  hs.onchange = invHeart; $("iBeat").onchange = invBeat;
+  ms.onchange = () => { iv.meth = ms.value; invTable(); invDraw(); };
+  $("iTime").oninput = e => { iv.t = +e.target.value; invDraw(); };
+  $("iPlay").onclick = () => { iv.playing = !iv.playing; $("iPlay").textContent = iv.playing ? "❚❚" : "▶"; if (iv.playing) invTick(); };
+  $("iSurf").onchange = invDraw; $("iAuto").onchange = invDraw;
+  $("iFront").onclick = () => { st.yaw = 0; st.pitch = 0; invDraw(); };
+  $("iSide").onclick = () => { st.yaw = -Math.PI / 2; st.pitch = 0; invDraw(); };
+  for (const c of [$("iTrue"), $("iRec")]) {
+    let drag = null;
+    c.onpointerdown = e => { drag = [e.clientX, e.clientY]; c.setPointerCapture(e.pointerId); c.style.cursor = "grabbing"; };
+    c.onpointermove = e => { if (!drag) return; st.yaw += (e.clientX - drag[0]) * 0.01; st.pitch = Math.max(-1.5, Math.min(1.5, st.pitch + (e.clientY - drag[1]) * 0.01)); drag = [e.clientX, e.clientY]; invDraw(); };
+    c.onpointerup = () => { drag = null; c.style.cursor = "grab"; };
+    c.onwheel = e => { e.preventDefault(); iv.zoom = Math.max(.4, Math.min(5, iv.zoom * Math.exp(-e.deltaY * 0.001))); invDraw(); };
+  }
+  window.addEventListener("resize", () => { if (!$("inv").hidden) invDraw(); });
+  invMsg("");
+  await invHeart();
+  iv.loading = false;
+}
+async function invHeart() {
+  const cid = $("iHeart").value, H = iv.idx.hearts[cid];
+  if (!iv.hearts.has(cid)) {
+    const d = H.surface;
+    const [v, f, l, vox] = await Promise.all([decode(d.verts, Float32Array), decode(d.tris, Uint32Array),
+      decode(d.lab, Uint8Array), decode(H.vox, Float32Array)]);
+    const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];                  // centre the anatomy on its bounding box
+    for (let i = 0; i < v.length; i++) { const k = i % 3; lo[k] = Math.min(lo[k], v[i]); hi[k] = Math.max(hi[k], v[i]); }
+    const c = lo.map((x, k) => (x + hi[k]) / 2);
+    for (let i = 0; i < v.length; i++) v[i] -= c[i % 3];
+    for (let i = 0; i < vox.length; i++) vox[i] -= c[i % 3];
+    const ext = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    iv.hearts.set(cid, { surf: { v, f, l, names: d.names, nf: d.n_tris }, vox, extent: ext });
+  }
+  iv.H = H; iv.G = iv.hearts.get(cid);
+  const bs = $("iBeat"), prev = iv.beat ? iv.beat.label : null;
+  bs.innerHTML = "";
+  H.beats.forEach((b, i) => { const o = document.createElement("option"); o.value = i; o.textContent = INV_NICE[b.label] || b.label; bs.appendChild(o); });
+  const k = H.beats.findIndex(b => b.label === prev);
+  bs.value = k >= 0 ? k : 0;
+  await invBeat();
+}
+async function invBeat() {
+  const b = iv.H.beats[+$("iBeat").value];
+  $("loading").style.display = "grid";
+  try {
+    let buf = iv.files.get(b.file);
+    if (!buf) {
+      const r = await fetch(INV_BASE + b.file);
+      if (!r.ok) throw new Error(`${b.file}: HTTP ${r.status}`);
+      buf = await gunzipMaybe(await r.arrayBuffer());
+      iv.files.set(b.file, buf);
+    }
+    const V = {};
+    for (const [k, L] of Object.entries(b.layout)) {
+      const n = L.shape.reduce((a, c) => a * c, 1);
+      V[k] = new (L.dtype === "int8" ? Int8Array : Float32Array)(buf, L.off, n);
+    }
+    iv.beat = b; iv.V = V;
+  } catch (e) {
+    invMsg(`Could not load the reconstruction (${e.message}).`);
+    $("loading").style.display = "none"; return;
+  }
+  $("loading").style.display = "none";
+  const T = iv.H.t_ms.length;
+  $("iTime").max = T - 1;
+  if (!iv.tSet) { iv.t = b.energy.indexOf(Math.max(...b.energy)); iv.tSet = true; }
+  iv.t = Math.min(iv.t, T - 1); $("iTime").value = iv.t;
+  invTable(); invDraw();
+}
+function invPhase(ms) {
+  const p = iv.beat.phase;   // P onset, QRS onset, QRS end, T end
+  if (ms >= p[0] && ms < p[1]) return "P";
+  if (ms >= p[1] && ms < p[2]) return "QRS";
+  if (ms >= p[2] && ms <= p[3]) return "ST–T";
+  return "rest";
+}
+function invPanel(cv, key, col, ref) {
+  const g = cv.getContext("2d"), dpr = fitCanvas(cv), W = cv.width, H = cv.height;
+  g.clearRect(0, 0, W, H);
+  const G = iv.G, scale = Math.min(W, H) * 0.92 / (G.extent || 200) * iv.zoom;
+  if ($("iSurf").checked) drawSurface(G.surf, W, H, scale, null, g);
+  const q = iv.V[key + ".q"], s = iv.V[key + ".s"];
+  if (!q) return 0;
+  const K = iv.H.n_vox, off = iv.t * K * 3, sc = s[iv.t], vox = G.vox, mags = [];
+  for (let v = 0; v < K; v++) mags.push([Math.hypot(q[off + 3 * v], q[off + 3 * v + 1], q[off + 3 * v + 2]) * sc, v]);
+  mags.sort((a, b) => b[0] - a[0]);
+  const mmax = mags[0][0], R = ref || mmax || 1, items = [];
+  for (const [mg, v] of mags.slice(0, 110)) {
+    if (!(mg > R * 0.06)) break;
+    const c0 = [vox[3 * v], vox[3 * v + 1], vox[3 * v + 2]], L = 13 * Math.min(mg / R, 1.6), n = mg / sc;
+    const d = [q[off + 3 * v] / n, q[off + 3 * v + 1] / n, q[off + 3 * v + 2] / n];
+    const p0 = project(c0, W, H, scale), p1 = project([c0[0] + d[0] * L, c0[1] + d[1] * L, c0[2] + d[2] * L], W, H, scale);
+    items.push([Math.max(p0[2], p1[2]), p0, p1, Math.min(1, 0.35 + mg / R)]);
+  }
+  items.sort((a, b) => a[0] - b[0]);
+  g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 1.5 * dpr;
+  for (const [, p0, p1, a] of items) {
+    g.globalAlpha = a;
+    g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(p1[0], p1[1]); g.stroke();
+    const ang = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]), h = 5 * dpr;
+    g.beginPath(); g.moveTo(p1[0], p1[1]); g.lineTo(p1[0] - h * Math.cos(ang - .45), p1[1] - h * Math.sin(ang - .45));
+    g.lineTo(p1[0] - h * Math.cos(ang + .45), p1[1] - h * Math.sin(ang + .45)); g.closePath(); g.fill();
+  }
+  g.globalAlpha = 1;
+  return mmax;
+}
+function invErr() {
+  const c = $("ierr"), g = axes(c), dpr = window.devicePixelRatio || 1, W = c.width, H = c.height;
+  const tm = iv.H.t_ms, T = tm.length, b = iv.beat, cc = iv.V[iv.meth + ".cc"], E = b.energy;
+  const L = 34 * dpr, R = 8 * dpr, Tp = 8 * dpr, Bm = 20 * dpr;
+  const X = ms => L + (W - L - R) * (ms - tm[0]) / (tm[T - 1] - tm[0]), Y = v => Tp + (H - Tp - Bm) * (1 - (v + 0.2) / 1.2);
+  const ph = b.phase;
+  for (const [a, z, col] of [[ph[0], ph[1], "--grid"], [ph[1], ph[2], "--accent-soft"], [ph[2], ph[3], "--grid"]])
+    if (isFinite(a) && isFinite(z)) { g.fillStyle = css(col); g.fillRect(X(a), Tp, X(z) - X(a), H - Tp - Bm); }
+  g.fillStyle = css("--muted"); g.font = `${10.5 * dpr}px sans-serif`; g.textAlign = "center";
+  for (const [a, z, n] of [[ph[0], ph[1], "P"], [ph[1], ph[2], "QRS"], [ph[2], ph[3], "T"]]) if (isFinite(a) && isFinite(z)) g.fillText(n, (X(a) + X(z)) / 2, Tp + 11 * dpr);
+  g.textAlign = "left";
+  g.strokeStyle = css("--line"); g.lineWidth = dpr;
+  for (const v of [0, 0.5, 1]) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - R, Y(v)); g.stroke(); g.fillText(v.toFixed(1), 4 * dpr, Y(v) + 4 * dpr); }
+  g.setLineDash([4 * dpr, 3 * dpr]); g.strokeStyle = css("--muted"); g.lineWidth = 1.2 * dpr; g.beginPath();
+  for (let i = 0; i < T; i++) { const y = Y(E[i]); i ? g.lineTo(X(tm[i]), y) : g.moveTo(X(tm[i]), y); } g.stroke(); g.setLineDash([]);
+  if (cc) {
+    g.strokeStyle = css("--accent"); g.lineWidth = 2 * dpr; g.beginPath(); let on = false;
+    for (let i = 0; i < T; i++) {
+      if (E[i] < 0.02) { on = false; continue; }
+      const y = Y(Math.max(-0.2, cc[i])); on ? g.lineTo(X(tm[i]), y) : g.moveTo(X(tm[i]), y); on = true;
+    }
+    g.stroke();
+  }
+  g.strokeStyle = css("--ink"); g.lineWidth = dpr; g.beginPath(); g.moveTo(X(tm[iv.t]), Tp); g.lineTo(X(tm[iv.t]), H - Bm); g.stroke();
+  g.fillStyle = css("--muted"); g.fillText(`${tm[0]} ms`, L, H - 5 * dpr); g.textAlign = "right"; g.fillText(`${tm[T - 1]} ms`, W - R, H - 5 * dpr); g.textAlign = "left";
+  const m = b.metrics[iv.meth] || {};
+  $("iEstat").textContent = m.cc_xy !== undefined ? `· whole beat: corr ${m.cc_xy.toFixed(2)}, rel. err ${m.rel_err_xy.toFixed(2)}` : "";
+}
+function invMap() {
+  const c = $("imap"), g = axes(c), dpr = window.devicePixelRatio || 1, W = c.width, H = c.height;
+  const S = iv.H.sensors, B = iv.V.B, T = iv.H.t_ms.length, nS = S.length;
+  let gmax = 1e-9; for (let i = 0; i < B.length; i++) gmax = Math.max(gmax, Math.abs(B[i]));
+  const xs = S.map(p => p[0]), ys = S.map(p => p[1]);
+  const pitch = Math.abs(xs[1] - xs[0]) || 25, x0 = Math.min(...xs) - pitch / 2, x1 = Math.max(...xs) + pitch / 2,
+    y0 = Math.min(...ys) - pitch / 2, y1 = Math.max(...ys) + pitch / 2;
+  const sc = Math.min((W - 16 * dpr) / (x1 - x0), (H - 30 * dpr) / (y1 - y0)), ox = (W - sc * (x1 - x0)) / 2, oy = 6 * dpr;
+  let mx = 0;
+  for (let s = 0; s < nS; s++) {
+    const v = B[iv.t * nS + s]; mx = Math.max(mx, Math.abs(v));
+    g.fillStyle = divColor(v / gmax);
+    g.fillRect(ox + (xs[s] - pitch / 2 - x0) * sc, oy + (y1 - ys[s] - pitch / 2) * sc, pitch * sc - dpr, pitch * sc - dpr);
+  }
+  g.fillStyle = css("--muted"); g.font = `${11 * dpr}px sans-serif`;
+  g.fillText("← patient's right", ox, H - 6 * dpr); g.textAlign = "right"; g.fillText("patient's left →", W - ox, H - 6 * dpr); g.textAlign = "left";
+  $("iMstat").textContent = `· max |B| now ${mx.toFixed(1)} pT · scale ±${gmax.toFixed(1)} pT`;
+}
+function invTable() {
+  const b = iv.beat, I = iv.idx, keys = I.metrics.filter(k => INV_MET[k]);
+  $("iThead").innerHTML = `<tr><th>Method</th>${keys.map(k => `<th>${INV_MET[k][0]} ${INV_MET[k][1] > 0 ? "↑" : "↓"}</th>`).join("")}</tr>`;
+  const best = {};
+  for (const k of keys) {
+    const vals = I.methods.map(m => b.metrics[m] && b.metrics[m][k]).filter(v => v !== undefined && isFinite(v));
+    best[k] = INV_MET[k][1] > 0 ? Math.max(...vals) : Math.min(...vals);
+  }
+  const order = INV_GROUPS.flatMap(g => g[1]).filter(m => I.methods.includes(m));
+  $("iTbody").innerHTML = order.map(m => {
+    const r = b.metrics[m] || {};
+    return `<tr data-m="${m}" class="${m === iv.meth ? "on" : ""}"><td>${INV_MNAME[m] || m}</td>` + keys.map(k => {
+      const v = r[k]; if (v === undefined || !isFinite(v)) return "<td>–</td>";
+      const d = INV_MET[k][2], s = Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(d);
+      return `<td class="${v === best[k] ? "best" : ""}">${s}</td>`;
+    }).join("") + "</tr>";
+  }).join("");
+  for (const tr of $("iTbody").querySelectorAll("tr")) tr.onclick = () => { iv.meth = tr.dataset.m; $("iMeth").value = iv.meth; invTable(); invDraw(); };
+  const P = b.posterior;
+  if (P) {
+    const ent = Object.entries(P).sort((a, c) => c[1] - a[1]);
+    $("iPost").innerHTML = `<p class="note" style="margin-top:12px"><b>ModelFit diagnosis</b> (posterior over scenario classes; true: ${INV_NICE[b.label] || b.label})</p><div class="post">` +
+      ent.map(([k, v]) => `<span>${INV_NICE[k] || k}</span><span><span class="b${k === b.label ? " true" : ""}" style="display:block;width:${Math.max(1, v * 100)}%"></span></span><span class="stats">${(v * 100).toFixed(0)}%</span>`).join("") + "</div>";
+  } else $("iPost").innerHTML = "";
+}
+function invDraw() {
+  if (!iv.V || $("inv").hidden) return;
+  const tm = iv.H.t_ms[iv.t], auto = $("iAuto").checked;
+  const ink = st.dark ? "#f5f5f4" : "#1d1f23", acc = css("--accent");
+  const mt = invPanel($("iTrue"), "truth", ink, 0);
+  invPanel($("iRec"), iv.meth, acc, auto ? 0 : mt);
+  $("iMname").textContent = INV_MNAME[iv.meth] || iv.meth;
+  $("iTlabel").textContent = `${tm} ms`;
+  $("iTstat").textContent = `· ${tm} ms · ${invPhase(tm)}`;
+  const cc = iv.V[iv.meth + ".cc"], rel = iv.V[iv.meth + ".rel"];
+  $("iRstat").textContent = cc && iv.beat.energy[iv.t] >= 0.02 ? `· this frame: corr ${cc[iv.t].toFixed(2)}, rel. err ${rel[iv.t].toFixed(2)}` : "· this frame: (little current)";
+  invErr(); invMap();
+}
+let ilast = 0;
+function invTick(ts) {
+  if (!iv.playing || $("inv").hidden) { iv.playing = false; $("iPlay").textContent = "▶"; return; }
+  if (!ts || ts - ilast > 60) { ilast = ts || 0; iv.t = (iv.t + 1) % iv.H.t_ms.length; $("iTime").value = iv.t; invDraw(); }
+  requestAnimationFrame(invTick);
+}
+
 // ---------------------------------------------------------------- tabs + lazy MathJax
 let mathLoaded = false;
 function loadMath() {
@@ -1013,19 +1325,24 @@ function loadMath() {
   document.head.appendChild(sc);
 }
 function showTab(which) {
-  const model = which === "model";
-  $("tabViewer").setAttribute("aria-selected", String(!model));
+  const model = which === "model", inv = which === "inv";
+  $("tabViewer").setAttribute("aria-selected", String(!model && !inv));
   $("tabModel").setAttribute("aria-selected", String(model));
-  $("viewerPanel").hidden = model; $("model").hidden = !model;
-  for (const el of document.querySelectorAll("header select, header .timebar")) el.style.display = model ? "none" : "";
-  try { history.replaceState(null, "", model ? "#model" : "#"); } catch (e) {}
+  $("tabInv").setAttribute("aria-selected", String(inv));
+  $("viewerPanel").hidden = model || inv; $("model").hidden = !model; $("inv").hidden = !inv;
+  for (const el of document.querySelectorAll("header select, header .timebar")) el.style.display = model || inv ? "none" : "";
+  try { history.replaceState(null, "", model ? "#model" : inv ? "#inverse" : "#"); } catch (e) {}
   window.scrollTo(0, 0);
-  if (model) loadMath(); else requestAnimationFrame(drawAll);
+  if (model || inv) { st.playing = false; $("play").textContent = "▶"; }
+  if (inv) invOpen();
+  else if (model) loadMath(); else requestAnimationFrame(drawAll);
 }
 $("tabViewer").onclick = () => showTab("viewer");
 $("tabModel").onclick = () => showTab("model");
+$("tabInv").onclick = () => showTab("inv");
 $("physLink").onclick = (e) => { e.preventDefault(); showTab("model"); };
 if (location.hash.startsWith("#model") || location.hash.startsWith("#m-")) showTab("model");
+else if (location.hash.startsWith("#inverse")) showTab("inv");
 
 init();
 </script>

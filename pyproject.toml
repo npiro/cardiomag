@@ -21,6 +21,7 @@ cardiomag-train = "cardiomag.ml.train:main"
 cardiomag-eval = "cardiomag.ml.train:eval_main"
 cardiomag-viewer = "cardiomag.viz.build_viewer:main"
 cardiomag-inverse-data = "cardiomag.inverse.simulate:main"
+cardiomag-inverse-export = "cardiomag.inverse.export_viewer:main"
 cardiomag-inverse-bench = "cardiomag.inverse.bench:main"
 
 [tool.setuptools.packages.find]

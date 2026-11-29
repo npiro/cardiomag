@@ -114,6 +114,7 @@ against the simulated currents.
 cardiomag-inverse-data --out data/inverse/whole_grid64 --hearts 01-20 --beats 2   # ~10 min, 4 workers
 cardiomag-inverse-bench --data data/inverse/whole_grid64 --out runs/inverse/bench  # trains + evaluates
 cardiomag-inverse-bench --out runs/inverse/bench --figures-only                    # redraw tables/figures
+cardiomag-inverse-export --bench runs/inverse/bench --out viewer/inv                # reconstructions for the viewer
 ```
 
 **Setup:**
@@ -143,7 +144,10 @@ cardiomag-inverse-bench --out runs/inverse/bench --figures-only                 
 - activation-time mapping error;
 - per-phase (P, QRS, T) errors.
 
-The equations and the results are in the viewer's **Model & methods** tab.
+The equations and the results are in the viewer's **Model & methods** tab. The **Inverse** tab plays back
+the true and reconstructed currents for every test heart, scenario and method side by side; its data
+(`viewer/inv/`, about 75 MB, 2.4 MB per beat) is loaded on demand, so it works on GitHub Pages or any web
+server but not in the single-file claude.ai artifact.
 
 ## Remote GPUs
 

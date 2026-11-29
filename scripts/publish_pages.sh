@@ -4,7 +4,8 @@
 #   cardiomag-viewer --out viewer/cardiomag_viewer.html     # build first (needs the raw datasets)
 #   scripts/publish_pages.sh [viewer/cardiomag_viewer.html]
 #
-# The gh-pages branch holds only the built page (index.html) and is force-updated on each publish,
+# The gh-pages branch holds only the built page (index.html), plus the inverse-tab reconstructions
+# (viewer/inv/, from cardiomag-inverse-export) when present, and is force-updated on each publish,
 # so main stays code-only. Pages is enabled on first use (needs the GitHub CLI, `gh auth login`).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -17,6 +18,8 @@ SHA="$(git rev-parse --short HEAD)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 cp "$SRC" "$TMP/index.html"
+INV="$(dirname "$SRC")/inv"
+[[ -f "$INV/index.json" ]] && cp -R "$INV" "$TMP/inv"
 touch "$TMP/.nojekyll"
 cat > "$TMP/README.md" <<EOF
 Built CardioMag viewer, published from \`$REPO\` @ $SHA by scripts/publish_pages.sh.
@@ -25,7 +28,7 @@ EOF
 (
   cd "$TMP"
   git init -q -b gh-pages
-  git add index.html .nojekyll README.md
+  git add -A
   git -c user.name="$(cd - >/dev/null; git config user.name)" -c user.email="$(cd - >/dev/null; git config user.email)" \
       commit -q -m "Viewer build from $SHA"
   git push -q --force "$REMOTE_URL" gh-pages:gh-pages

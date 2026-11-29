@@ -1,0 +1,149 @@
+"""Export inverse reconstructions for the viewer's Inverse tab (loaded on demand, not embedded).
+
+    cardiomag-inverse-export --data data/inverse/whole_grid64 --bench runs/inverse/bench --out viewer/inv
+
+For each test heart (17-20) and scenario, the first beat is reconstructed by every method at the
+benchmark's first noise level with the benchmark's own noise seed, so the per-beat metrics in
+results.csv apply exactly. Writes:
+  index.json             hearts (anatomy surface, voxel centres, sensors), beats, methods, per-beat metrics
+  <cid>_<label>.bin      gzip of concatenated arrays (layout in index.json): noisy B (float32, T x S),
+                         per-frame current scales (float32, T) and int8 currents (T x 3Km) for the truth
+                         and each method, per-frame errors (float32, T) for each method.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import gzip
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+
+from .bench import SPLIT, _device
+from .grid import SourceGrid, gain
+from .solvers import PHYSICS
+
+METHODS = ["MNE", "wMNE", "LORETA", "sLORETA", "LCMV", "L21", "ECD", "ModelFit", "mlp", "mlp_pi", "mne_unet",
+           "unrolled"]
+SHOW = ["rel_err_xy", "cc_xy", "cc_xy_40mm", "loc_err_mm", "dip_ang_deg", "region_cc", "at_err_ms"]
+
+
+def _q8(X):
+    """Per-frame int8 quantisation: X (T, P) -> scales (T,), int8 (T, P)."""
+    s = np.abs(X).max(1)
+    s[s == 0] = 1.0
+    return (s / 127).astype(np.float32), np.round(X / s[:, None] * 127).astype(np.int8)
+
+
+def _frame_err(X, J):
+    """Per-frame (x, y) relative error and uncentred correlation."""
+    T = J.shape[0]
+    Xa, Ja = X.reshape(T, -1, 3)[..., :2].reshape(T, -1), J.reshape(T, -1, 3)[..., :2].reshape(T, -1)
+    nj = np.linalg.norm(Ja, axis=1) + 1e-30
+    rel = np.linalg.norm(Xa - Ja, axis=1) / nj
+    cc = (Xa * Ja).sum(1) / (np.linalg.norm(Xa, axis=1) * nj + 1e-30)
+    return rel.astype(np.float32), cc.astype(np.float32)
+
+
+def main(argv=None):
+    from ..sim.whole_heart import load_whole_heart
+    from ..viz.build_viewer import _b64, _surface_payload
+    from ..viz.surface import strocchi_full_surface
+
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--data", default="data/inverse/whole_grid64")
+    ap.add_argument("--bench", default="runs/inverse/bench")
+    ap.add_argument("--out", default="viewer/inv")
+    ap.add_argument("--methods", default=",".join(METHODS))
+    ap.add_argument("--modelfit", type=int, default=6)
+    ap.add_argument("--device", default="auto")
+    a = ap.parse_args(argv)
+    out, bench = Path(a.out), Path(a.bench)
+    out.mkdir(parents=True, exist_ok=True)
+    grid = SourceGrid.from_dict(json.load(open(Path(a.data) / "dataset.json"))["grid"])
+    methods = [m for m in a.methods.split(",") if m]
+    noises = sorted({float(r["noise"]) for r in csv.DictReader(open(bench / "results.csv"))})
+    nz = noises[0]
+    res = {}
+    for r in csv.DictReader(open(bench / "results.csv")):
+        if float(r["noise"]) == nz:
+            res[(r["heart"], int(r["beat"]), r["method"])] = {k: float(r[k]) for k in SHOW + ["class_correct"]
+                                                               if r.get(k) not in (None, "")}
+    nets = {}
+    ml = [m for m in methods if (bench / "models" / m / "model.pt").exists()]
+    if ml:
+        from . import nets as N
+        dev = _device(a.device)
+        nets = {m: N.NetSolver(bench / "models" / m / "model.pt", device=dev) for m in ml}
+
+    index = dict(noise=nz, methods=methods, metrics=SHOW, hearts={})
+    for cid in SPLIT["test"]:
+        f = Path(a.data) / f"{cid}.npz"
+        if not f.exists():
+            continue
+        d = dict(np.load(f))
+        mask = d["mask"]
+        c = grid.centres()[mask]
+        A = gain(c, d["sensors"], d["normals"]) * 1e3
+        solvers = {m: PHYSICS[m]().setup(A, c, mask, grid) for m in methods if m in PHYSICS}
+        if "ModelFit" in methods:
+            from .modelfit import ModelFit
+            t0 = time.time()
+            solvers["ModelFit"] = ModelFit(per_class=a.modelfit).build(cid, grid, d["t_ms"], A, mask)
+            print(f"  heart {cid}: ModelFit library in {time.time() - t0:.0f}s", flush=True)
+        if nets:
+            from .nets import HeartOps
+            ops = HeartOps(d, grid)
+            for m, n in nets.items():
+                solvers[m] = n.setup(ops, grid)
+        h = load_whole_heart("healthy", cid)
+        surf = _surface_payload(*strocchi_full_surface(h.frame))
+        beats = []
+        labels = [str(x) for x in d["label"]]
+        for lab in dict.fromkeys(labels):
+            b = labels.index(lab)
+            B, J = d["B"][b].astype(float), d["J"][b].astype(float)
+            rng = np.random.default_rng(int(cid) * 1000 + b * 10 + noises.index(nz))
+            sigma = nz * np.abs(B).max()
+            Bn = B + rng.normal(0, sigma, B.shape)
+            parts, layout, off = [], {}, 0
+
+            def put(name, arr):
+                nonlocal off
+                arr = np.ascontiguousarray(arr)
+                layout[name] = dict(off=off, dtype=str(arr.dtype), shape=list(arr.shape))
+                parts.append(arr.tobytes()); off += arr.nbytes
+                pad = (-off) % 4                                    # keep typed-array views aligned
+                if pad:
+                    parts.append(b"\0" * pad); off += pad
+
+            put("B", Bn.astype(np.float32))
+            s, q = _q8(J); put("truth.s", s); put("truth.q", q)
+            post = None
+            for m in methods:
+                if m not in solvers:
+                    continue
+                X = solvers[m].solve(Bn, sigma)
+                s, q = _q8(X); put(f"{m}.s", s); put(f"{m}.q", q)
+                rel, cc = _frame_err(X, J); put(f"{m}.rel", rel); put(f"{m}.cc", cc)
+                if m == "ModelFit":
+                    post = {k: round(v, 4) for k, v in solvers[m].posterior.items()}
+            fn = f"{cid}_{lab}.bin"
+            (out / fn).write_bytes(gzip.compress(b"".join(parts), 6))
+            nrm = np.linalg.norm(J.reshape(J.shape[0], -1, 3), axis=2).sum(1)
+            beats.append(dict(label=lab, beat=b, file=fn, layout=layout, phase=[float(x) for x in d["phase"][b]],
+                              energy=(nrm / nrm.max()).round(4).tolist(), posterior=post,
+                              metrics={m: res.get((cid, b, m), {}) for m in methods}))
+            print(f"  heart {cid} {lab}: {(out / fn).stat().st_size / 1e6:.2f} MB", flush=True)
+        index["hearts"][cid] = dict(surface=surf, vox=_b64((c * 1e3).astype(np.float32)), n_vox=int(c.shape[0]),
+                                    sensors=(d["sensors"] * 1e3).round(2).tolist(), t_ms=d["t_ms"].tolist(),
+                                    region=d["region"][mask].astype(int).tolist(), beats=beats)
+    (out / "index.json").write_text(json.dumps(index))
+    tot = sum(p.stat().st_size for p in out.iterdir())
+    print(f"[inverse-export] {out} ({tot / 1e6:.1f} MB)")
+
+
+if __name__ == "__main__":
+    main()
