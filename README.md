@@ -83,6 +83,22 @@ cardiomag-viewer --out viewer/cardiomag_viewer.html
 scripts/publish_pages.sh viewer/cardiomag_viewer.html
 ```
 
+## Signal spectra, your sensor noise and averaging time
+
+The viewer's **Spectral density and SNR** card plots the amplitude spectral density of the simulated
+signals (fT/√Hz, as a continuous recording at a chosen heart rate) against the white noise of the noise
+slider or a **measured noise spectrum** loaded from a CSV (`frequency_Hz, asd_fT_per_rtHz`, one or more
+ASD columns; read in the browser only). For the P wave, QRS, T wave and whole beat it gives the
+single-beat peak and matched-filter SNR and the number of beats (and minutes) to average for a target
+SNR, for the highlighted sensor and the best sensor. The same formulas are in `cardiomag.physics.snr`:
+
+```python
+from cardiomag.physics import snr
+f, X = snr.beat_spectrum(x_fT, dt_s)                         # one beat -> one-sided transform
+r = snr.feature_snr(x_fT, dt_s, (i0, i1), snr.FEATURE_BANDS["QRS"], lambda f: asd_noise(f))
+n = snr.beats_needed(r["snr_mf"], target=5); minutes = snr.averaging_time_s(n, hr_bpm=60) / 60
+```
+
 ## Training on your own model
 
 Any `torch.nn.Module` with the constructor `Model(n_sensors, n_times, n_outputs, **kwargs)` plugs in:

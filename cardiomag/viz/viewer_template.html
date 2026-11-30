@@ -59,6 +59,16 @@ canvas.chart { width: 100%; display: block; }
 #trc { height: 220px; }
 #dipc { height: 90px; }
 #ecgc { height: 300px; }
+#psdc { height: 240px; }
+#psdcard input[type=file] { width: 100%; min-width: 0; font-size: 12px; padding: 3px 4px; }
+#psdcard .chk { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 13px; }
+.tblwrap { overflow-x: auto; margin-top: 8px; }
+#snrTab { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+#snrTab th, #snrTab td { border-bottom: 1px solid var(--line); padding: 4px 8px 4px 0; text-align: right; white-space: nowrap; }
+#snrTab th:first-child, #snrTab td:first-child { text-align: left; }
+#snrTab th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+#snrTab tr.grp td { color: var(--muted); font-weight: 600; padding-top: 10px; }
+#snrTab .mf { color: var(--accent); font-weight: 600; }
 .note { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
 .legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 6px; }
 .bar { height: 8px; flex: 0 0 140px; border-radius: 4px; }
@@ -225,6 +235,26 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
     <div class="card">
       <h2>Sensor signals <span class="stats" id="trstat"></span></h2>
       <canvas class="chart" id="trc"></canvas>
+    </div>
+    <div class="card" id="psdcard">
+      <h2>Spectral density and SNR <span class="stats" id="psdstat"></span></h2>
+      <canvas class="chart" id="psdc" aria-label="Amplitude spectral density of the sensor signals and of the noise, log-log"></canvas>
+      <div class="legend" style="flex-wrap:wrap; gap:4px 14px">
+        <span style="color:var(--accent)">━ highlighted sensor</span><span>┅ max over sensors</span>
+        <span style="color:var(--sensor)">╍ white noise (slider)</span><span style="color:#16a34a">━ measured noise</span></div>
+      <div class="ctrl" style="margin-top:10px">
+        <label for="snrHr">heart rate</label><input id="snrHr" type="range" min="40" max="150" value="60"><span class="val" id="snrHrv"></span>
+        <label for="snrTarget">target SNR</label><input id="snrTarget" type="range" min="1" max="20" step="0.5" value="5"><span class="val" id="snrTargetv"></span>
+        <label for="snrFile">noise CSV</label><input id="snrFile" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain"><span></span>
+        <label for="snrCol">ASD column</label><select id="snrCol" disabled><option>no file loaded</option></select><span></span>
+      </div>
+      <div class="row">
+        <button id="snrClear" disabled>clear measured noise</button>
+        <label class="chk"><input type="checkbox" id="snrUse" disabled> use it for the trace noise</label>
+      </div>
+      <p class="note" id="snrNote"></p>
+      <div class="tblwrap"><table id="snrTab"></table></div>
+      <p class="note">Signal: noise-free beat of each sensor. Its spectrum is shown as the average ASD of a continuous recording of identical beats at the chosen heart rate, √(2|X(f)|²·HR/60), one-sided like the noise. <b>Peak SNR</b>: peak |B| in the feature window over the noise rms in the feature band (P 0.5–40 Hz, QRS 1–100 Hz, T 0.5–20 Hz, beat 0.5–100 Hz, capped at Nyquist). <b>Matched-filter SNR</b> (MF, highlighted): the best any linear filter can do with one beat, d² = 4∫|X<sub>w</sub>(f)|²/S<sub>n</sub>(f) df over the feature window. Beats = ⌈(target/SNR)²⌉: aligned, identical beats in stationary noise. Noise CSV: columns <code>frequency_Hz, asd_fT_per_rtHz</code> (more ASD columns allowed); read in your browser only, nothing is uploaded. Details: <a href="#m-snr" id="snrLink" style="color:var(--accent)">Model &amp; methods</a>.</p>
     </div>
     <div class="card">
       <details><summary>About the physics</summary>
@@ -442,6 +472,17 @@ i.e. \(h\) above the highest skin point under the array. Default centres for PTB
 <li>crop a fixed window relative to the onset, then normalise each sample by its RMS (shape only, so it is robust to amplitude calibration and distance).</li>
 </ol>
 <p>Training augmentations: amplitude jitter ±10 %, onset jitter ±3 ms, 5 % channel dropout.</p>
+<h4 id="m-snr" style="scroll-margin-top:84px">Spectra, SNR and averaging time (Viewer card)</h4>
+<p>All spectra are <b>one-sided</b>: a noise ASD \(A_n(f)\) in fT/√Hz has PSD \(S_n = A_n^2\), and white noise of level \(n\) has per-sample \(\sigma = n\sqrt{f_s/2}\) as above. The beat \(x_k\) (noise-free, fT; a constant baseline, the mean of the first and last 10 ms, removed) has the transform \(X(f) = \Delta t\sum_k x_k e^{-2\pi i f k\Delta t}\), computed by FFT with zero padding to the next power of two \(\ge 4T\) (this only interpolates the spectrum) and no taper (a beat is a transient that starts and ends near baseline). Parseval: \(\sum_k x_k^2\Delta t = \int_0^{f_s/2} 2|X(f)|^2\,df\).</p>
+<p><b>Signal ASD.</b> A simulated source is one beat. A continuous recording of identical beats at heart rate HR has a line spectrum at multiples of HR/60 whose average one-sided PSD is
+\[ S_x(f) = 2\,|X(f)|^2\,\frac{\text{HR}}{60}, \qquad A_x = \sqrt{S_x}, \]
+which is what the plot shows for the highlighted sensor and as the maximum over sensors, on the same axes as the noise. (Measured sources are 1 s median beats; at HR above 60 bpm their record is longer than one RR interval, so this slightly overstates their power.)</p>
+<p><b>Measured noise.</b> A CSV with columns <code>frequency_Hz, asd_fT_per_rtHz</code> (more ASD columns allowed, for example one per channel: median per frequency or one column; comma, semicolon or tab separated; <code>#</code> comments; optional header, a header with “pT” scales by 1000). It is interpolated linearly in log f – log A onto the FFT grid and extrapolated <i>flat</i> outside its range (the card says when). It never leaves the browser; the last file is remembered in <code>localStorage</code>. Optionally it also shapes the trace noise: white Gaussian noise (seeded, as for the slider) is multiplied by \(A_n(f)/\sqrt{2\Delta t}\) in the frequency domain.</p>
+<p><b>Feature windows.</b> From the rms over sensors of the noise-free field, smoothed over 10 ms. QRS: around the global maximum, while the envelope exceeds 10 % of it (20–70 ms before, 20–90 ms after the peak; measured recordings start it at the annotated QRS onset). P: from 250 ms to 10 ms before the QRS onset (measured: annotated P onset to QRS onset). T: from 60 to 450 ms after the QRS end. A wave is reported if its window is ≥ 40 ms and its envelope reaches 2 % of the maximum. Atrial sources have only P, ventricular sources only QRS. The whole beat is the full record.</p>
+<p><b>Single-beat SNR.</b> (a) Peak SNR: \(\max_{\text{window}}|x|/\sigma_{\text{band}}\) with \(\sigma^2_{\text{band}} = \int_{f_1}^{f_2} S_n\,df\) — the noise left after an ideal band-pass; bands P 0.5–40 Hz, QRS 1–100 Hz, T 0.5–20 Hz, whole beat 0.5–100 Hz, capped at Nyquist. (b) Matched-filter SNR, the upper bound for any linear detector of the known waveform \(x_w\) (the beat restricted to the window):
+\[ d^2 = 4\int_0^{f_s/2}\frac{|X_w(f)|^2}{S_n(f)}\,df \;=\; 2\int_0^{f_s/2}\frac{|X_w|^2}{S_n^{(2)}}\,df, \]
+with the one-sided \(S_n\) (or the two-sided \(S_n^{(2)} = S_n/2\)). For white noise \(d^2 = \sum_k x_k^2/\sigma^2\). The peak SNR assumes the band-pass leaves the peak unchanged, so for narrow or sharp waves it is optimistic and can even exceed the matched-filter value. For measured sources the “signal” is the median beat, which still contains some recorded noise; its spectrum flattens at high frequency for that reason.</p>
+<p><b>Averaging.</b> Averaging \(N\) aligned beats improves either SNR by \(\sqrt N\), so reaching a target SNR (default 5, ≈14 dB) needs \(N = \lceil(\text{target}/\text{SNR}_1)^2\rceil\) beats, i.e. \(N\cdot 60/\text{HR}\) seconds. This assumes identical beats, perfect alignment and stationary noise that is independent between beats; beat-to-beat variability, alignment jitter (which smears the QRS) and 1/f drifts make the real requirement larger. The table gives both SNRs for the highlighted sensor and for the sensor with the largest matched-filter SNR per wave. Reference implementation and tests: <code>cardiomag/physics/snr.py</code>, <code>tests/test_snr.py</code>.</p>
 
 <h3 id="m-scen">11. Healthy and abnormal scenarios</h3>
 <table>
@@ -880,11 +921,299 @@ function addNoise(src) {
   const sd = a.noise * 1e-3 * Math.sqrt((1000 / dt) / 2);
   const rnd = mulberry32(12345);
   st.noiseB = new Float32Array(st.B.length);
-  for (let i = 0; i < st.B.length; i++) {
+  const shaped = snrShapedNoise(src, rnd);   // measured noise spectrum drives the trace noise (Spectra card)
+  if (shaped) for (let i = 0; i < st.B.length; i++) st.noiseB[i] = st.B[i] + shaped[i];
+  else for (let i = 0; i < st.B.length; i++) {
     let g = 0;
     if (sd > 0) { const u = Math.max(rnd(), 1e-12), v = rnd(); g = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v) * sd; }
     st.noiseB[i] = st.B[i] + g;
   }
+  computeSpectra(src);
+}
+
+// ---------------------------------------------------------------- spectra, measured noise and SNR (mirrors physics/snr.py)
+const SNR_BANDS = { P: [0.5, 40], QRS: [1, 100], T: [0.5, 20], beat: [0.5, 100] };
+const SNR_NAME = { P: "P wave", QRS: "QRS (R peak)", T: "T wave", beat: "whole beat" };
+const SNR_KEY = "cardiomag.noiseCsv";
+const nz = { csv: null, col: "median", use: false };   // csv: {name, text, f, A (columns), names}
+function snrFFT(re, im, inv) {                         // in place, radix 2, length a power of two
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit;
+    if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const h = len >> 1, ang = (inv ? 2 : -2) * Math.PI / len;
+    for (let k = 0; k < h; k++) {
+      const wr = Math.cos(ang * k), wi = Math.sin(ang * k);
+      for (let i = k; i < n; i += len) {
+        const b = i + h, tr = re[b] * wr - im[b] * wi, ti = re[b] * wi + im[b] * wr;
+        re[b] = re[i] - tr; im[b] = im[i] - ti; re[i] += tr; im[i] += ti;
+      }
+    }
+  }
+  if (inv) for (let i = 0; i < n; i++) { re[i] /= n; im[i] /= n; }
+}
+const snrNfft = T => 1 << Math.ceil(Math.log2(Math.max(2, 4 * T)));
+function snrDt(src) { const t = src.s.t_ms; return (t[1] - t[0]) / 1000; }
+function snrBaseline(x, dt) {                          // remove the mean of the first and last 10 ms
+  const k = Math.max(1, Math.round(0.010 / dt)), T = x.length; let a = 0, b = 0;
+  for (let i = 0; i < k; i++) { a += x[i]; b += x[T - 1 - i]; }
+  const c = 0.5 * (a + b) / k; return Float64Array.from(x, v => v - c);
+}
+function snrX2(x, dt, N, i0 = 0, i1 = x.length - 1) {  // |X(f)|² on the one-sided grid (x restricted to [i0, i1])
+  const re = new Float64Array(N), im = new Float64Array(N);
+  for (let i = i0; i <= i1; i++) re[i] = x[i];
+  snrFFT(re, im, false);
+  const H = N / 2 + 1, out = new Float64Array(H);
+  for (let k = 0; k < H; k++) out[k] = dt * dt * (re[k] * re[k] + im[k] * im[k]);
+  return out;
+}
+function snrTrapz(y, df, k0 = 0, k1 = y.length - 1) {
+  if (k1 <= k0) return NaN; let s = 0;
+  for (let k = k0; k <= k1; k++) s += y[k];
+  return df * (s - 0.5 * (y[k0] + y[k1]));
+}
+// ---- measured noise CSV
+function snrParseCSV(text) {
+  const NUM = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+  let names = null; const rows = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim().replace(/^﻿/, "");
+    if (!line || line[0] === "#" || line[0] === "%" || line.startsWith("//")) continue;
+    let parts;
+    if (line.includes(";") || line.includes("\t")) parts = line.split(/[;\t]/).map(p => p.trim().replace(/,/g, "."));
+    else if (line.includes(",")) parts = line.split(",").map(p => p.trim());
+    else parts = line.split(/\s+/);
+    parts = parts.map(p => p.replace(/^["']+|["']+$/g, ""));
+    if (!NUM.test(parts[0])) { if (names === null && !rows.length) names = parts; continue; }
+    if (+parts[0] <= 0) continue;
+    rows.push(parts.map(p => NUM.test(p) ? +p : NaN));
+  }
+  if (!rows.length) throw new Error("no numeric rows");
+  const nc = Math.max(...rows.map(r => r.length));
+  if (nc < 2) throw new Error("need a frequency column and at least one ASD column");
+  rows.sort((a, b) => a[0] - b[0]);
+  const f = rows.map(r => r[0]);
+  if (!names || names.length < nc) names = ["frequency_Hz", ...Array.from({ length: nc - 1 }, (_, i) => `asd_${i + 1}`)];
+  const scale = names.slice(1).some(n => /pt/i.test(n)) ? 1e3 : 1;
+  const A = Array.from({ length: nc - 1 }, (_, c) => rows.map(r => { const v = r[c + 1]; return v > 0 ? v * scale : NaN; }));
+  return { f, A, names: names.slice(1, nc).map((n, i) => n || `asd_${i + 1}`), pT: scale !== 1 };
+}
+function snrCombined() {                               // [f, asd] of the chosen column / median, missing rows dropped
+  const { f, A } = nz.csv, ff = [], aa = [];
+  for (let i = 0; i < f.length; i++) {
+    let v;
+    if (nz.col === "median") {
+      const vs = A.map(c => c[i]).filter(x => x > 0).sort((a, b) => a - b), m = vs.length;
+      v = m ? (m % 2 ? vs[(m - 1) / 2] : 0.5 * (vs[m / 2 - 1] + vs[m / 2])) : NaN;
+    } else v = A[+nz.col][i];
+    if (v > 0) { ff.push(f[i]); aa.push(v); }
+  }
+  return [ff, aa];
+}
+function snrInterpLogLog(fs, as, fq) {                 // flat outside [fs[0], fs[end]]
+  const n = fs.length, lf = fs.map(Math.log), la = as.map(Math.log);
+  return fq.map(f => {
+    if (n === 1 || f <= fs[0]) return as[0];
+    if (f >= fs[n - 1]) return as[n - 1];
+    let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (fs[m] <= f) lo = m; else hi = m; }
+    const q = Math.log(f), w = (q - lf[lo]) / (lf[hi] - lf[lo]);
+    return Math.exp(la[lo] + w * (la[hi] - la[lo]));
+  });
+}
+function snrNoise(N, dt) {                             // noise ASD on the one-sided grid (fT/√Hz): measured, else white
+  const H = N / 2 + 1, df = 1 / (N * dt), f = Array.from({ length: H }, (_, k) => k * df);
+  if (nz.csv) {
+    const [fs, as] = snrCombined();
+    if (fs.length) return { kind: "meas", asd: Float64Array.from(snrInterpLogLog(fs, as, f)), fmin: fs[0], fmax: fs[fs.length - 1],
+      below: f[1] < fs[0], above: f[H - 1] > fs[fs.length - 1] };
+  }
+  const n = readArray().noise;
+  return n > 0 ? { kind: "white", asd: new Float64Array(H).fill(n), level: n } : null;
+}
+function snrShapedNoise(src, rnd) {                    // Gaussian noise with one-sided PSD = measured ASD², pT
+  if (!nz.use || !nz.csv) return null;
+  const T = src.T, S = st.B.length / T, dt = snrDt(src), N = snrNfft(T), nzs = snrNoise(N, dt);
+  if (!nzs || nzs.kind !== "meas") return null;
+  const out = new Float32Array(S * T), g = 1e-3 / Math.sqrt(2 * dt);   // fT -> pT; unit white has PSD 2 dt
+  for (let s = 0; s < S; s++) {
+    const re = new Float64Array(N), im = new Float64Array(N);
+    for (let i = 0; i < N; i++) { const u = Math.max(rnd(), 1e-12), v = rnd(); re[i] = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+    snrFFT(re, im, false);
+    for (let k = 0; k < N; k++) { const a = nzs.asd[k <= N / 2 ? k : N - k] * g; re[k] *= a; im[k] *= a; }
+    snrFFT(re, im, true);
+    for (let t = 0; t < T; t++) out[s * T + t] = re[t];
+  }
+  return out;
+}
+// ---- feature windows (rms envelope heuristics, see snr.feature_windows)
+function snrWindows(src, xs, dtms) {
+  const T = src.T, t = src.s.t_ms, S = xs.length, e = new Float64Array(T);
+  for (let i = 0; i < T; i++) { let a = 0; for (let s = 0; s < S; s++) a += xs[s][i] * xs[s][i]; e[i] = Math.sqrt(a / S); }
+  const k = Math.max(1, Math.round(10 / dtms)) | 1, h = k >> 1, es = new Float64Array(T);
+  for (let i = 0; i < T; i++) { let a = 0; for (let j = i - h; j <= i + h; j++) a += e[Math.min(T - 1, Math.max(0, j))]; es[i] = a / k; }
+  const kind = src.kind === "meas" ? "meas" : src.s.kind, out = { beat: [0, T - 1] };
+  if (kind === "atria") { out.P = [0, T - 1]; return out; }
+  if (kind === "ventricles") { out.QRS = [0, T - 1]; return out; }
+  const ms = v => Math.round(v / dtms), cl = i => Math.min(T - 1, Math.max(0, i));
+  const near = v => { let b = 0; for (let i = 1; i < T; i++) if (Math.abs(t[i] - v) < Math.abs(t[b] - v)) b = i; return b; };
+  let iR = 0; for (let i = 1; i < T; i++) if (es[i] > es[iR]) iR = i;
+  const pk = es[iR]; let a = iR, b = iR;
+  while (a > 0 && es[a - 1] > 0.1 * pk && iR - a < ms(70)) a--;
+  while (b < T - 1 && es[b + 1] > 0.1 * pk && b - iR < ms(90)) b++;
+  a = Math.min(a, iR - ms(20)); b = Math.max(b, iR + ms(20));
+  if (kind === "meas" && src.s.qrs_onset != null) a = near(src.s.qrs_onset);
+  a = cl(a); b = cl(b); out.QRS = [a, b];
+  const P = kind === "meas" && src.s.p_onset != null ? [cl(near(src.s.p_onset)), cl(a - 1)] : [cl(a - ms(250)), cl(a - ms(10))];
+  const Tw = [cl(b + ms(60)), cl(b + ms(450))];
+  for (const [name, [i0, i1]] of [["P", P], ["T", Tw]]) {
+    let m = 0; for (let i = i0; i <= i1; i++) m = Math.max(m, es[i]);
+    if ((i1 - i0) * dtms >= 40 && m >= 0.02 * pk) out[name] = [i0, i1];
+  }
+  return out;
+}
+function snrFeature(x, dt, N, win, band, asd) {        // one sensor, one feature: {peak, sigma, sp, mf}
+  const [i0, i1] = win, X2 = snrX2(x, dt, N, i0, i1), H = X2.length, df = 1 / (N * dt);
+  let peak = 0; for (let i = i0; i <= i1; i++) peak = Math.max(peak, Math.abs(x[i]));
+  const f2 = Math.min(band[1], 0.5 / dt), k0 = Math.ceil(band[0] / df - 1e-9), k1 = Math.min(H - 1, Math.floor(f2 / df + 1e-9));
+  const sigma = Math.sqrt(snrTrapz(asd.map(a => a * a), df, k0, k1));
+  const mf = Math.sqrt(4 * snrTrapz(X2.map((v, k) => v / (asd[k] * asd[k])), df));
+  return { peak, sigma, sp: peak / sigma, mf };
+}
+function computeSpectra(src) {
+  const T = src.T, S = st.B.length / T, dt = snrDt(src), N = snrNfft(T), H = N / 2 + 1;
+  const xs = [], X2 = [], mx = new Float64Array(H);
+  for (let s = 0; s < S; s++) {
+    const x = snrBaseline(Array.from(st.B.subarray(s * T, (s + 1) * T), v => v * 1e3), dt);   // pT -> fT
+    xs.push(x); const p = snrX2(x, dt, N); X2.push(p);
+    for (let k = 0; k < H; k++) mx[k] = Math.max(mx[k], p[k]);
+  }
+  const noise = snrNoise(N, dt), win = snrWindows(src, xs, dt * 1e3), res = [];
+  if (noise) for (let s = 0; s < S; s++) {
+    const r = {}; for (const name in win) r[name] = snrFeature(xs[s], dt, N, win[name], SNR_BANDS[name], noise.asd); res.push(r);
+  }
+  st.spec = { dt, N, df: 1 / (N * dt), X2, max: mx, noise, win, res, xs, ver: (st.spec?.ver || 0) + 1 };
+}
+function snrFmtT(s) {
+  if (!isFinite(s)) return "—";
+  return s < 120 ? `${s.toFixed(0)} s` : s < 7200 ? `${(s / 60).toFixed(1)} min` : `${(s / 3600).toFixed(1)} h`;
+}
+const snrFmt = v => !isFinite(v) ? "—" : v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toPrecision(2);
+function snrBeats(snr1, target) { return snr1 > 0 ? Math.max(1, Math.ceil((target / snr1) ** 2)) : Infinity; }
+function renderSNR() {
+  const sp = st.spec, hr = +$("snrHr").value, tg = +$("snrTarget").value, tab = $("snrTab");
+  const key = `${sp.ver}|${st.sel}|${hr}|${tg}`; if (tab.dataset.key === key) return; tab.dataset.key = key;
+  if (!sp.noise) { tab.innerHTML = ""; return; }
+  const tms = st.src.s.t_ms, names = ["P", "QRS", "T", "beat"].filter(n => sp.win[n]);
+  const row = (label, r, w, band) => {
+    const nP = snrBeats(r.sp, tg), nM = snrBeats(r.mf, tg);
+    return `<tr><td>${label}</td><td>${tms[w[0]]}…${tms[w[1]]}</td><td>${band[0]}–${Math.min(band[1], 0.5 / sp.dt)}</td>` +
+      `<td>${(r.peak / 1e3).toFixed(2)}</td><td>${snrFmt(r.sigma)}</td><td>${snrFmt(r.sp)}</td><td>${nP}</td><td>${snrFmtT(nP * 60 / hr)}</td>` +
+      `<td class="mf">${snrFmt(r.mf)}</td><td class="mf">${nM}</td><td class="mf">${snrFmtT(nM * 60 / hr)}</td></tr>`;
+  };
+  let h = `<thead><tr><th>feature</th><th>window ms</th><th>band Hz</th><th>peak pT</th><th>σ fT</th><th>SNR</th><th>beats</th><th>time</th>` +
+    `<th>MF SNR</th><th>beats</th><th>time</th></tr></thead><tbody>`;
+  h += `<tr class="grp"><td colspan="11">highlighted sensor ${st.names[st.sel] || st.sel}</td></tr>`;
+  for (const n of names) h += row(SNR_NAME[n], sp.res[st.sel][n], sp.win[n], SNR_BANDS[n]);
+  h += `<tr class="grp"><td colspan="11">best sensor in the array (largest MF SNR)</td></tr>`;
+  for (const n of names) {
+    let b = 0; sp.res.forEach((r, s) => { if (r[n].mf > sp.res[b][n].mf) b = s; });
+    h += row(`${SNR_NAME[n]} · ${st.names[b] || b}`, sp.res[b][n], sp.win[n], SNR_BANDS[n]);
+  }
+  tab.innerHTML = h + "</tbody>";
+}
+function snrNoteText() {
+  const sp = st.spec, n = sp.noise, parts = nz.err ? [nz.err] : [];
+  if (!n) parts.push("Set the noise slider or load a measured noise spectrum (CSV) to compute SNR and averaging times.");
+  else if (n.kind === "white") parts.push(`Noise: white, ${n.level} fT/√Hz (noise slider). Load a CSV to use a measured spectrum instead.`);
+  else {
+    const c = nz.csv, ncol = c.A.length, hz = v => +v.toPrecision(3);
+    parts.push(`Measured noise: ${c.name}, ${c.f.length} rows, ${hz(n.fmin)}–${hz(n.fmax)} Hz, ${nz.col === "median" ? (ncol > 1 ? `median of ${ncol} columns` : c.names[0]) : c.names[+nz.col]}${c.pT ? " (pT header: ×1000)" : ""}.`);
+    const ex = [n.below ? `below ${hz(n.fmin)} Hz` : "", n.above ? `above ${hz(n.fmax)} Hz` : ""].filter(Boolean);
+    if (ex.length) parts.push(`Extrapolated flat ${ex.join(" and ")}.`);
+    parts.push(nz.use ? "Trace noise: synthesised from this spectrum (slider ignored)." : "Trace noise: white, from the slider.");
+  }
+  const absent = ["P", "QRS", "T"].filter(k => !sp.win[k]);
+  if (absent.length) parts.push(`Not in this source: ${absent.join(", ")}.`);
+  return parts.join(" ");
+}
+function drawPSD() {
+  const c = $("psdc"), g = axes(c), dpr = window.devicePixelRatio || 1, W = c.width, H = c.height, sp = st.spec;
+  if (!sp) return;
+  const hr = +$("snrHr").value, cHR = 2 * hr / 60, nH = sp.max.length, f = k => k * sp.df;
+  const sig = sp.X2[st.sel].map(v => Math.sqrt(cHR * v)), smax = sp.max.map(v => Math.sqrt(cHR * v));
+  const fLo = 0.5, fHi = f(nH - 1), k0 = Math.ceil(fLo / sp.df);
+  const white = readArray().noise, meas = sp.noise && sp.noise.kind === "meas" ? sp.noise.asd : null;
+  let top = 1e-9, lowN = Infinity;
+  for (let k = k0; k < nH; k++) { top = Math.max(top, smax[k]); if (meas) { top = Math.max(top, meas[k]); lowN = Math.min(lowN, meas[k]); } }
+  if (white > 0) { top = Math.max(top, white); lowN = Math.min(lowN, white); }
+  const yHi = Math.pow(10, Math.ceil(Math.log10(top))), yLo = Math.max(Math.min(yHi / 1e5, isFinite(lowN) ? Math.pow(10, Math.floor(Math.log10(lowN / 3))) : Infinity), yHi / 1e8);
+  const L = 52 * dpr, R = 10 * dpr, Tp = 8 * dpr, Bm = 22 * dpr;
+  const X = v => L + (W - L - R) * Math.log(v / fLo) / Math.log(fHi / fLo);
+  const Y = v => Tp + (H - Tp - Bm) * (1 - Math.log(Math.max(v, yLo) / yLo) / Math.log(yHi / yLo));
+  const fmtF = v => v >= 1000 ? `${v / 1000}k` : `${v}`;
+  g.font = `${10.5 * dpr}px sans-serif`; g.lineWidth = dpr;
+  for (let d = Math.log10(yLo); d <= Math.log10(yHi) + 1e-9; d++) {
+    const y = Y(10 ** d); g.strokeStyle = css("--grid"); g.beginPath(); g.moveTo(L, y); g.lineTo(W - R, y); g.stroke();
+    g.fillStyle = css("--muted"); g.textAlign = "right"; g.fillText(fmtF(+(10 ** d).toPrecision(1)), L - 4 * dpr, y + 4 * dpr);
+  }
+  for (let d = Math.ceil(Math.log10(fLo)); 10 ** d <= fHi * 1.0001; d++) {
+    const x = X(10 ** d); g.strokeStyle = css("--grid"); g.beginPath(); g.moveTo(x, Tp); g.lineTo(x, H - Bm); g.stroke();
+    g.fillStyle = css("--muted"); g.textAlign = "center"; g.fillText(`${+(10 ** d).toPrecision(1)} Hz`, Math.min(x, W - R - 14 * dpr), H - 6 * dpr);
+  }
+  g.textAlign = "left"; g.save(); g.translate(11 * dpr, Tp + (H - Tp - Bm) / 2); g.rotate(-Math.PI / 2); g.textAlign = "center";
+  g.fillText("fT/√Hz", 0, 0); g.restore(); g.textAlign = "left";
+  const curve = (arr, col, w, dash, alpha = 1) => {
+    g.strokeStyle = col; g.lineWidth = w * dpr; g.setLineDash(dash.map(v => v * dpr)); g.globalAlpha = alpha; g.beginPath();
+    for (let k = k0; k < nH; k++) { const x = X(f(k)), y = Y(arr[k]); k === k0 ? g.moveTo(x, y) : g.lineTo(x, y); }
+    g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+  };
+  g.save(); g.beginPath(); g.rect(L, Tp, W - L - R, H - Tp - Bm); g.clip();
+  curve(smax, css("--muted"), 1.2, [2, 3], .8);
+  if (meas) curve(meas, "#16a34a", 1.8, []);
+  if (white > 0) { g.strokeStyle = css("--sensor"); g.lineWidth = 1.5 * dpr; g.setLineDash([6 * dpr, 4 * dpr]); g.beginPath(); g.moveTo(L, Y(white)); g.lineTo(W - R, Y(white)); g.stroke(); g.setLineDash([]); }
+  curve(sig, css("--accent"), 2, []);
+  g.restore();
+  $("psdstat").textContent = `· ${st.names[st.sel] || st.sel} · HR ${hr} bpm · Δf ${sp.df.toFixed(2)} Hz (×4 zero padding) · Nyquist ${fmtF(+fHi.toFixed(0))} Hz`;
+  $("snrHrv").textContent = `${hr} bpm`; $("snrTargetv").textContent = `${(+$("snrTarget").value).toFixed(1)}`;
+  $("snrNote").textContent = snrNoteText();
+  renderSNR();
+}
+function snrSave() {
+  try {
+    if (nz.csv) localStorage.setItem(SNR_KEY, JSON.stringify({ name: nz.csv.name, text: nz.csv.text, col: nz.col, use: nz.use }));
+    else localStorage.removeItem(SNR_KEY);
+  } catch (e) { /* storage unavailable or full: keep it for this page only */ }
+}
+function snrLoadText(name, text, col = "median", use = false) {
+  let p;
+  try { p = snrParseCSV(text); } catch (e) { nz.err = `Could not read ${name}: ${e.message}; kept the previous noise.`; return false; }
+  nz.err = ""; nz.csv = { name, text, ...p }; nz.use = use;
+  nz.col = p.A.length === 1 ? "0" : col === "median" || +col < p.A.length ? String(col) : "median";
+  const sel = $("snrCol");
+  sel.innerHTML = (p.A.length > 1 ? `<option value="median">median of ${p.A.length} columns</option>` : "") +
+    p.names.map((n, i) => `<option value="${i}">${n.replace(/[<>&"]/g, "")}</option>`).join("");
+  sel.value = nz.col; sel.disabled = nz.csv.A.length < 2; $("snrClear").disabled = false;
+  $("snrUse").disabled = false; $("snrUse").checked = nz.use;
+  return true;
+}
+function snrInit() {
+  const redo = () => { if (st.src) { addNoise(st.src); drawAll(); } };
+  $("snrHr").oninput = $("snrTarget").oninput = () => { if (st.spec) drawPSD(); };
+  $("snrFile").onchange = e => {
+    const file = e.target.files[0]; if (!file) return;
+    file.text().then(txt => { if (snrLoadText(file.name, txt)) snrSave(); redo(); });
+  };
+  $("snrCol").onchange = e => { nz.col = e.target.value; snrSave(); redo(); };
+  $("snrUse").onchange = e => { nz.use = e.target.checked; snrSave(); redo(); };
+  $("snrClear").onclick = () => {
+    nz.csv = null; nz.use = false; nz.col = "median"; nz.err = ""; $("snrFile").value = "";
+    $("snrCol").innerHTML = "<option>no file loaded</option>"; $("snrCol").disabled = true;
+    $("snrClear").disabled = true; $("snrUse").checked = false; $("snrUse").disabled = true; snrSave(); redo();
+  };
+  $("snrLink").onclick = ev => { ev.preventDefault(); showTab("model"); setTimeout(() => { const h = $("m-snr"); if (h) h.scrollIntoView(); }, 50); };
+  try { const s = JSON.parse(localStorage.getItem(SNR_KEY) || "null"); if (s && s.text) snrLoadText(s.name, s.text, s.col, s.use); } catch (e) { /* ignore */ }
 }
 
 // ---------------------------------------------------------------- 3D view
@@ -1101,7 +1430,7 @@ function drawDipole() {
 }
 function drawAll() {
   if (!st.src) return;
-  draw3d(); drawMap(); drawTraces(); drawDipole(); drawECG();
+  draw3d(); drawMap(); drawTraces(); drawDipole(); drawECG(); drawPSD();
   const t = tAxis()[st.t];
   $("tlabel").textContent = `${t} ms`; $("maptime").textContent = `${t} ms`;
 }
@@ -1224,6 +1553,7 @@ function init() {
     st.sel = best; drawAll();
   };
   window.addEventListener("resize", drawAll);
+  snrInit();
   selectSource();
 }
 let last = 0;
