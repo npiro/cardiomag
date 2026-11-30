@@ -136,3 +136,22 @@ def test_portable_nets_match_batched_models():
             ref = m(b, A[None].expand(3, -1, -1), Kw[None].expand(3, -1, -1), mask[None].expand(3, -1), shape)
             got = Portable(m, shape)(b, A, Kw, mask)
         assert torch.allclose(ref, got, atol=1e-5, rtol=1e-4), cls.__name__
+
+
+def test_halfspace_gain_matches_primary_for_bz_and_is_potential_field():
+    rng = np.random.default_rng(3)
+    c = np.column_stack([rng.uniform(-0.04, 0.04, (30, 2)), rng.uniform(-0.08, -0.01, 30)])
+    pos = np.column_stack([rng.uniform(-0.1, 0.1, (12, 2)), rng.uniform(0.0, 0.05, 12)])
+    z = np.tile([0.0, 0.0, 1.0], (12, 1))
+    assert np.allclose(gain(c, pos, z, "halfspace"), gain(c, pos, z), rtol=1e-10, atol=0)
+    # normal dipoles are silent in every component
+    for e in np.eye(3):
+        A = gain(c, pos, np.tile(e, (12, 1)), "halfspace").reshape(12, -1, 3)
+        assert np.allclose(A[..., 2], 0)
+    # curl-free: dBx/dy == dBy/dx (finite differences on one dipole)
+    h, p0 = 1e-6, pos[:1]
+    Bx = lambda q: gain(c[:1], q, np.array([[1.0, 0, 0]]), "halfspace")[0, 0]
+    By = lambda q: gain(c[:1], q, np.array([[0, 1.0, 0]]), "halfspace")[0, 0]
+    dBx_dy = (Bx(p0 + [0, h, 0]) - Bx(p0 - [0, h, 0])) / (2 * h)
+    dBy_dx = (By(p0 + [h, 0, 0]) - By(p0 - [h, 0, 0])) / (2 * h)
+    assert dBx_dy == pytest.approx(dBy_dx, rel=1e-5)

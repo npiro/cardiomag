@@ -66,8 +66,8 @@ Physics and calibration notes:
 - **Conductivity.** σᵢ is uniform with fibre anisotropy from the conduction velocities. The effective
   scale K_cal = 0.33 is calibrated against the measured PTB P-wave over four patient models (see
   `cardiomag/physics/leadfield.py`).
-- **Field component.** The normal component is exact for a flat (half-space) chest. Tangential
-  components omit volume currents.
+- **Field component.** Every component is exact for a flat (half-space) chest, volume currents
+  included (`leadfield.dipole_kernel`); currents pointing straight out of the chest are silent.
 - **Ventricles.** The Strocchi meshes have no torso, so the chest is a flat half-space 2 cm in front of
   the heart, in a canonical anatomical orientation with ±6° jitter. Complete RBBB produces long
   activation times (≈160–210 ms) because no right-sided conduction remains.

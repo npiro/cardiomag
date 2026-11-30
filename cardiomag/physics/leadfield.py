@@ -7,7 +7,11 @@ Field component along n_s:        B_s = mu0/4pi sum_e (m_e x R_se)/|R_se|^3 . n_
 => B = W @ Vm  with  W[s, k] = sum_{e containing k} L_se . a_ek
 
 For a flat (half-space) chest, the component normal to the chest is exact from the primary current
-alone; tangential components are reported without the volume-current term.
+alone. Tangential components include the volume currents through the exact half-space kernel
+(`dipole_kernel`): above the chest the field derives from a potential fixed by Bz, so
+    B = -(mu0/4pi) grad[ (p_x Y - p_y X) / (R (R + Z)) ],   (X, Y, Z) = sensor - dipole,
+and dipoles normal to the chest are silent in every component. (Before 2026-11 the tangential components
+were primary-only Biot-Savart, wrong by up to a factor ~2.)
 
 Conductivity (effective, calibrated): sigma_il = K_CAL * 0.174 S/m everywhere (uniform mode);
 sigma_it from the region's CV ratio, sigma_it = sigma_il (v_t/v_l)^2. K_CAL = 0.33 was calibrated
@@ -69,6 +73,24 @@ def element_dipole_operator(points, tets, sigma):
     return centroid, a
 
 
+def dipole_kernel(R, n, model="halfspace"):
+    """L (..., 3) with B . n = L . p (T per A m) for a current dipole p at offset R = sensor - dipole (m).
+    model "halfspace": homogeneous conductor below the chest plane (normal +z), volume currents included,
+    exact for every component. model "primary": Biot-Savart of the primary current only (equal for Bz)."""
+    if model == "primary":
+        return MU0_4PI * np.cross(R, n) / (np.linalg.norm(R, axis=-1) ** 3)[..., None]
+    X, Y, Z = R[..., 0], R[..., 1], R[..., 2]
+    r = np.sqrt(X * X + Y * Y + Z * Z)
+    K = r * (r + Z)
+    dK = np.stack([2 * X + Z * X / r, 2 * Y + Z * Y / r, 2 * Z + r + Z * Z / r], -1)
+    nb = np.broadcast_to(n, R.shape)
+    out = np.zeros(R.shape)
+    for c, gq, q in ((0, (0.0, 1.0, 0.0), Y), (1, (-1.0, 0.0, 0.0), -X)):       # Q = p_x Y - p_y X
+        grad = np.asarray(gq) / K[..., None] - (q / K ** 2)[..., None] * dK
+        out[..., c] = -MU0_4PI * (grad * nb).sum(-1)
+    return out
+
+
 def node_leadfield(points, tets, sigma, sensors, normals, n_nodes=None, chunk=60000, elements=None):
     """W (S, N) [T/V]: B_s = W @ Vm (Vm in volts). `elements` restricts the sum (e.g. scar subtraction)."""
     n_nodes = n_nodes or points.shape[0]
@@ -80,8 +102,7 @@ def node_leadfield(points, tets, sigma, sensors, normals, n_nodes=None, chunk=60
     for i in range(0, tets.shape[0], chunk):
         sl = slice(i, i + chunk)
         R = sensors[:, None, :] - centroid[None, sl, :]          # (S,Ec,3)
-        d3 = np.linalg.norm(R, axis=2) ** 3
-        L = MU0_4PI * np.cross(R, normals[:, None, :]) / d3[..., None]  # (S,Ec,3)
+        L = dipole_kernel(R, normals[:, None, :])                 # (S,Ec,3), exact half-space
         C = np.einsum("sei,eki->sek", L, a[sl])                    # (S,Ec,4)
         Ec = C.shape[1]
         P = sp.csr_matrix((np.ones(4 * Ec), (np.arange(4 * Ec), tets[sl].ravel())), shape=(4 * Ec, n_nodes))

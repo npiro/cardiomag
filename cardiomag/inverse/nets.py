@@ -39,13 +39,13 @@ from .solvers import depth_weights
 class HeartOps:
     """Per-heart operators on the full grid: gain A (S,3K), wMNE kernel Kw (3K,S), mask (K,)."""
 
-    def __init__(self, d, grid: SourceGrid, lam_rel=0.05, sensors=None, normals=None):
+    def __init__(self, d, grid: SourceGrid, lam_rel=0.05, sensors=None, normals=None, model="primary"):
         self.mask = d["mask"].astype(bool)
         c = grid.centres()[self.mask]
         sensors = d["sensors"] if sensors is None else sensors
         normals = np.tile([0.0, 0.0, 1.0], (sensors.shape[0], 1)) if normals is None and sensors is not d["sensors"] \
             else (d["normals"] if normals is None else normals)
-        Am = gain(c, sensors, normals) * 1e3                                # pT per nA m
+        Am = gain(c, sensors, normals, model) * 1e3                         # pT per nA m
         self.Am = Am
         S, K = Am.shape[0], grid.n
         cols = np.flatnonzero(np.repeat(self.mask, 3))

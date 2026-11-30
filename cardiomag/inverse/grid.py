@@ -60,10 +60,18 @@ class SourceGrid:
         return cls(tuple(d["lo_mm"]), tuple(d["shape"]), float(d["spacing_mm"]))
 
 
-def gain(centres, sensors, normals):
-    """A (S, 3K): B = A @ x for dipoles x (A m) at `centres`; T per A m."""
+def gain(centres, sensors, normals, model="primary"):
+    """A (S, 3K): B = A @ x for dipoles x (A m) at `centres`; T per A m.
+
+    model="primary": Biot-Savart of the primary current only (exact for the component normal to a flat
+    chest, i.e. Bz). model="halfspace": exact external field of a homogeneous half-space conductor bounded
+    by the chest plane (normal +z), any sensor orientation, volume currents included. Above the plane the
+    field derives from a potential fixed by Bz (which the volume currents do not change), giving
+        B = -(mu0/4pi) grad[ (p_x Y - p_y X) / (R (R + Z)) ],   (X, Y, Z) = sensor - dipole,
+    so dipoles normal to the chest are silent in every component. Both models agree exactly for Bz.
+    """
     R = sensors[:, None, :] - centres[None]
-    L = MU0_4PI * np.cross(R, normals[:, None, :]) / (np.linalg.norm(R, axis=2) ** 3)[..., None]
+    L = lf.dipole_kernel(R, normals[:, None, :], model)
     return L.reshape(sensors.shape[0], -1)
 
 
