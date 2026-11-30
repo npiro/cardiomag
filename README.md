@@ -8,7 +8,10 @@ Cardiac magnetic-field modelling and anomaly detection:
   any sensor array (exact element-wise Biot–Savart, assembled as a linear map `B = W·Vₘ`).
 - **Simulated hearts**: an anisotropic eikonal solver (validated to ~1 ms against reference simulations)
   generating healthy and abnormal activation on real anatomies: four atrial patient models and the
-  Strocchi healthy / heart-failure ventricle cohorts.
+  Strocchi healthy / heart-failure ventricle cohorts. The default solver is shortest paths on the mesh
+  edges. An optional tetrahedral solver (`CARDIOMAG_EIKONAL=fim`, or `eikonal="fim"` on a simulator) has
+  no zig-zag error and matches the atrial references to 0.01-0.23 ms. It takes about 3x longer per beat
+  and compiles a small C kernel on first use. `scripts/validate_eikonal.py` compares the two solvers.
 - **Measured data**: PTB 49-channel SQUID and Kiel 36-position OPM recordings (healthy volunteers).
 - **Viewer**: a single self-contained HTML file showing currents, simulated and measured fields, with a
   movable virtual sensor array whose signals you can export.

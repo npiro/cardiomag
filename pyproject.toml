@@ -28,6 +28,9 @@ cardiomag-inverse-bench = "cardiomag.inverse.bench:main"
 [tool.setuptools.packages.find]
 include = ["cardiomag*"]
 
+[tool.setuptools.package-data]
+cardiomag = ["sim/*.c", "viz/*.html"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 filterwarnings = ["ignore::RuntimeWarning"]

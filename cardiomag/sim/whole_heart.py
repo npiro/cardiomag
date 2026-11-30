@@ -22,7 +22,7 @@ from scipy.spatial import cKDTree
 from .. import paths
 from ..io import hearts as H
 from ..io import meshio
-from .eikonal import EdgeGraph
+from .eikonal import make_solver
 from .scenarios import Activation
 
 WHOLE_CLASSES = ["normal", "av_block", "lbbb", "rbbb", "scar", "ia_block", "ectopic_atrial", "long_qt"]
@@ -137,10 +137,10 @@ def load_whole_heart(cohort="healthy", cid="01", chest_wall_m=0.02) -> H.HeartMe
 
 # ------------------------------------------------------------------------------------------- simulator
 class WholeHeartSimulator:
-    def __init__(self, h: H.HeartMesh):
+    def __init__(self, h: H.HeartMesh, eikonal=None):
         assert h.kind == "whole"
         self.h = h
-        self.g = EdgeGraph(h.points, h.tets, h.fibres)
+        self.g = make_solver(h.points, h.tets, h.fibres, eikonal)      # "graph" | "fim" (eikonal.make_solver)
         grp = h.node_fields["grp"]
         self.vent = grp == 0
         self.la_nodes, self.ra_nodes = np.flatnonzero(grp == 1), np.flatnonzero(grp == 2)

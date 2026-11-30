@@ -27,7 +27,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from ..io.hearts import HeartMesh
-from .eikonal import EdgeGraph
+from .eikonal import make_solver
 
 ATRIAL_CLASSES = ["healthy", "slow_patch", "ia_block", "ectopic"]
 VENTRICULAR_CLASSES = ["normal", "lbbb", "rbbb", "scar"]
@@ -49,10 +49,10 @@ def _elem_cv(h: HeartMesh, scale=1.0):
 
 # =========================================================================================== atria
 class AtrialSimulator:
-    def __init__(self, h: HeartMesh):
+    def __init__(self, h: HeartMesh, eikonal=None):
         assert h.kind == "atria"
         self.h = h
-        self.g = EdgeGraph(h.points, h.tets, h.fibres)
+        self.g = make_solver(h.points, h.tets, h.fibres, eikonal)      # "graph" | "fim" (eikonal.make_solver)
         self.name_to_region = {v: k for k, v in h.region_names.items()}
         la_r, ra_r = self.name_to_region["LA"], self.name_to_region["RA"]
         self.la_nodes = np.unique(h.tets[h.region == la_r])
@@ -153,10 +153,10 @@ class AtrialSimulator:
 
 # =========================================================================================== ventricles
 class VentricularSimulator:
-    def __init__(self, h: HeartMesh):
+    def __init__(self, h: HeartMesh, eikonal=None):
         assert h.kind == "ventricles"
         self.h = h
-        self.g = EdgeGraph(h.points, h.tets, h.fibres)
+        self.g = make_solver(h.points, h.tets, h.fibres, eikonal)      # "graph" | "fim" (eikonal.make_solver)
         nf = h.node_fields
         lv_nodes = np.unique(h.tets[h.region == 0])
         rv_nodes = np.unique(h.tets[h.region == 1])

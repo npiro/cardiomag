@@ -8,8 +8,14 @@ biatrial models (see tests / scripts/validate_eikonal.py).
 
 Stimuli are (node indices, onset ms) pairs, implemented with a virtual source node.
 Blocked tissue: nodes with `blocked=True` are removed (never activate, AT = inf).
+
+`make_solver` picks the solver: "graph" (this module, default) or "fim" (cardiomag.sim.fim: exact
+tetrahedral updates, no zig-zag error, no correction factor). The default can be switched for every
+simulator, CLI and worker process with the environment variable CARDIOMAG_EIKONAL=fim.
 """
 from __future__ import annotations
+
+import os
 
 import numpy as np
 import scipy.sparse as sp
@@ -18,8 +24,29 @@ from scipy.sparse.csgraph import dijkstra
 GRAPH_FACTOR = 1.08  # calibrated: MAE 0.9-1.4 ms vs reference DREAM activation, biatrial S1-S4
 
 
+EIKONAL_METHODS = ("graph", "fim")
+
+
+def eikonal_method(method=None):
+    """Resolve the solver name: explicit argument, else $CARDIOMAG_EIKONAL, else "graph"."""
+    m = (method or os.environ.get("CARDIOMAG_EIKONAL") or "graph").lower()
+    if m not in EIKONAL_METHODS:
+        raise ValueError(f"unknown eikonal method {m!r}; choose from {EIKONAL_METHODS}")
+    return m
+
+
+def make_solver(points_m, tets, fibres, method=None):
+    """Activation solver with the common `solve(vl, vt, stimuli, blocked_nodes, fast_nodes, v_fast)` API."""
+    if eikonal_method(method) == "fim":
+        from .fim import TetEikonal
+        return TetEikonal(points_m, tets, fibres)
+    return EdgeGraph(points_m, tets, fibres)
+
+
 class EdgeGraph:
     """Unique mesh edges with the fibre / element of one adjacent tetrahedron (reused across scenarios)."""
+
+    method = "graph"
 
     def __init__(self, points_m, tets, fibres):
         pairs = np.array([(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)])

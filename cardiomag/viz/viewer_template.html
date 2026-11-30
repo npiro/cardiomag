@@ -70,7 +70,7 @@ canvas.chart { width: 100%; display: block; }
 #snrTab tr.grp td { color: var(--muted); font-weight: 600; padding-top: 10px; }
 #snrTab .mf { color: var(--accent); font-weight: 600; }
 .note { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
-.legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; color: var(--muted); margin-top: 6px; }
 .bar { height: 8px; flex: 0 0 140px; border-radius: 4px; }
 .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; }
 #loading { position: fixed; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 80%, transparent); font-size: 15px; z-index: 10; }
@@ -181,14 +181,23 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
         <label><input type="checkbox" id="tSurf" checked> heart surface</label>
         <label><input type="checkbox" id="tVm" checked> membrane voltage</label>
         <label><input type="checkbox" id="tJ" checked> current dipoles</label>
+        <label>arrows <select id="jmode" aria-label="Which current arrows">
+          <option value="top">largest dipoles</option>
+          <option value="all">all dipoles, colour = strength</option>
+          <option value="surf">surface layer</option>
+          <option value="surfc">surface layer, colour = strength</option></select></label>
+        <label>surface <select id="scol" aria-label="Surface colour">
+          <option value="vm">membrane voltage</option>
+          <option value="j">current strength</option></select></label>
         <label><input type="checkbox" id="tSkin" checked> chest</label>
         <label><input type="checkbox" id="tSens" checked> sensors</label>
         <label><input type="checkbox" id="tEcg"> ECG electrodes</label>
         <span style="margin-left:auto">drag to rotate · scroll to zoom ·
           <button id="vFront">front</button> <button id="vSide">side</button></span>
       </div>
+      <div class="legend" id="jbarrow" hidden><span>current strength</span><span class="bar" id="jbar"></span><span id="jbarlab"></span></div>
       <div class="legend"><span>Vm</span><span class="bar" id="vmbar"></span><span>−90 → +30 mV</span>
-        <span style="margin-left:14px">arrows: largest current dipoles (voxel sums)</span>
+        <span style="margin-left:14px" id="jlegend">arrows: largest current dipoles (voxel sums)</span>
         <span style="margin-left:14px">surface tint where no Vm: <b style="color:rgb(196,92,84)">LV</b> <b style="color:rgb(92,128,196)">RV</b> <b style="color:rgb(214,160,80)">LA</b> <b style="color:rgb(120,170,120)">RA</b> <b style="color:rgb(150,160,190)">vessels</b></span></div>
     </div>
     <div class="card">
@@ -1262,7 +1271,7 @@ function draw3d() {
     const n = src.s.n_sv, f = Math.min(Math.floor(st.t / src.s.disp_every), src.sv.length / n - 1);
     svf = src.sv.subarray(f * n, (f + 1) * n);
   }
-  if (surfOn) drawSurface(src.surf, W, H, scale, svf);
+  if (surfOn) drawSurface(src.surf, W, H, scale, svf, ctx, $("scol").value === "j" && src.sv ? surfaceJ(src) : null);
   const items = [];
   if (src.kind === "sim") {
     const n = src.s.n_pts, f = Math.min(Math.floor(st.t / src.s.disp_every), src.vm.length / n - 1);
@@ -1270,7 +1279,23 @@ function draw3d() {
       const p = project([src.pts[3 * i], src.pts[3 * i + 1], src.pts[3 * i + 2]], W, H, scale);
       items.push([p[2], 0, p, src.vm[f * n + i]]);
     }
-    if ($("tJ").checked) {
+    const mode = $("jmode").value, hasSv = !!(src.surf && src.sv);
+    const surfMode = (mode === "surf" || mode === "surfc") && hasSv;
+    $("jmode").querySelector('option[value="surf"]').disabled = !hasSv;
+    $("jmode").querySelector('option[value="surfc"]').disabled = !hasSv;
+    $("jlegend").textContent = !$("tJ").checked ? "" : surfMode
+      ? "arrows: surface-layer currents −σ∇ₛVm on the surface nearest the viewer, smoothed (Gaussian, σ 3 mm) and drawn every ~6 mm (inner cavity walls and the far side hidden; in-surface part only, isotropic σ; for seeing the front, not the field model)"
+      : mode === "all" ? "arrows: every voxel current dipole, same length, colour = strength (fixed scale over the beat)"
+      : "arrows: largest current dipoles (voxel sums)";
+    const colourArrows = (mode === "all") || (mode === "surfc" && hasSv);
+    const scolJ = $("scol").value === "j" && hasSv && surfOn;
+    $("jbarrow").hidden = !(($("tJ").checked && colourArrows) || scolJ);
+    st.jlab = [];
+    if (scolJ) st.jlab.push(`surface 0 → ${surfaceJ(src).gmax.toFixed(1)} mV/mm`);
+    queueMicrotask(() => { $("jbarlab").textContent = [...new Set(st.jlab)].join(" · ") + " (fixed over the beat)"; });   // after the arrows below
+    if ($("tJ").checked && surfMode) surfaceCurrents(src, W, H, scale, items, mode === "surfc");
+    else if ($("tJ").checked && mode === "all") allDipoles(src, W, H, scale, items);
+    else if ($("tJ").checked) {
       const V = src.s.n_vox, off = st.t * V * 3, mags = [];
       for (let v = 0; v < V; v++) { const a = src.m[off + 3 * v], b = src.m[off + 3 * v + 1], c = src.m[off + 3 * v + 2]; mags.push([Math.hypot(a, b, c), v]); }
       mags.sort((a, b) => b[0] - a[0]);
@@ -1316,7 +1341,7 @@ function draw3d() {
     }
     else if (it[1] === 1) {
       const [p0, p1] = [it[2], it[3]];
-      ctx.strokeStyle = st.dark ? "#f5f5f4" : "#111"; ctx.lineWidth = 1.4 * dpr;
+      ctx.strokeStyle = it[4] || (st.dark ? "#f5f5f4" : "#111"); ctx.lineWidth = 1.4 * dpr;
       ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
       const ang = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]), h = 5 * dpr;
       ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p1[0] - h * Math.cos(ang - .45), p1[1] - h * Math.sin(ang - .45));
@@ -1334,7 +1359,197 @@ function draw3d() {
   }
 }
 
-function drawSurface(S, W, H, scale, svf, g = ctx) {  // svf: Vm per vertex (0..254, 255 = no data) or null
+// Surface-layer currents: Vm is linear on each surface triangle, so its in-surface gradient is constant there;
+// J = -grad_s Vm (isotropic sigma), dipole ~ J * area. Only front-facing triangles, strongest 90 arrows.
+function surfaceGeom(S) {
+  if (S.geom) return S.geom;
+  const nf = S.nf, v = S.v, gA = new Float32Array(nf * 9), area = new Float32Array(nf), cen = new Float32Array(nf * 3), nrm = new Float32Array(nf * 3);
+  for (let k = 0; k < nf; k++) {
+    const ia = S.f[3 * k], ib = S.f[3 * k + 1], ic = S.f[3 * k + 2];
+    const A = [v[3 * ia], v[3 * ia + 1], v[3 * ia + 2]], B = [v[3 * ib], v[3 * ib + 1], v[3 * ib + 2]], C = [v[3 * ic], v[3 * ic + 1], v[3 * ic + 2]];
+    const ab = B.map((x, i) => x - A[i]), ac = C.map((x, i) => x - A[i]);
+    const n = [ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]];
+    const n2 = Math.hypot(...n) || 1e-9, u = n.map(x => x / n2);          // unit normal; 2*area = n2
+    area[k] = n2 / 2;
+    // grad of the linear interpolant: sum_i V_i (u x e_i) / (2 area), e_i = edge opposite vertex i
+    const edges = [C.map((x, i) => x - B[i]), A.map((x, i) => x - C[i]), B.map((x, i) => x - A[i])];
+    edges.forEach((e, j) => {
+      const c = [u[1] * e[2] - u[2] * e[1], u[2] * e[0] - u[0] * e[2], u[0] * e[1] - u[1] * e[0]];
+      for (let i = 0; i < 3; i++) gA[9 * k + 3 * j + i] = c[i] / n2;
+    });
+    for (let i = 0; i < 3; i++) { cen[3 * k + i] = (A[i] + B[i] + C[i]) / 3; nrm[3 * k + i] = u[i]; }
+  }
+  S.geom = { gA, area, cen, nrm };
+  return S.geom;
+}
+// sequential strength palette (dark-blue -> teal -> yellow), readable on light and dark backgrounds
+const MAG_STOPS = [[0, [49, 54, 149]], [0.25, [69, 117, 180]], [0.5, [38, 166, 154]], [0.75, [171, 212, 72]], [1, [253, 231, 37]]];
+function magRGB(x) {
+  x = Math.max(0, Math.min(1, x));
+  for (let i = 1; i < MAG_STOPS.length; i++) if (x <= MAG_STOPS[i][0]) {
+    const [t0, c0] = MAG_STOPS[i - 1], [t1, c1] = MAG_STOPS[i], f = (x - t0) / (t1 - t0);
+    return c0.map((c, k) => Math.round(c + f * (c1[k] - c)));
+  }
+  return MAG_STOPS[MAG_STOPS.length - 1][1];
+}
+const magColor = x => `rgb(${magRGB(x).join(",")})`;
+// Smoothing kernel over the surface: Gaussian weights (sigma SM_SIGMA mm, cut at SM_CUT mm) times triangle area,
+// only between triangles facing the same way (normals within 60 deg), so the cavity wall a few mm under the
+// outer wall never mixes in. Per-triangle gradients carry ~1 ms activation-time jitter between neighbouring
+// vertices (edge-graph eikonal, nearest-node sampling), i.e. 10-20 deg of direction noise; this averages it out.
+const SM_SIGMA = 3, SM_CUT = 7, ARROW_SPACING = 6;
+function surfaceKernel(S) {
+  if (S.kern) return S.kern;
+  const G = surfaceGeom(S), nf = S.nf, cell = SM_CUT, R2 = SM_CUT * SM_CUT, s2 = 2 * SM_SIGMA * SM_SIGMA;
+  const key = (i, j, k) => ((i + 512) * 1024 + (j + 512)) * 1024 + (k + 512), grid = new Map(), ci = new Int32Array(nf * 3);
+  for (let k = 0; k < nf; k++) {
+    for (let a = 0; a < 3; a++) ci[3 * k + a] = Math.floor(G.cen[3 * k + a] / cell);
+    const kk = key(ci[3 * k], ci[3 * k + 1], ci[3 * k + 2]);
+    if (!grid.has(kk)) grid.set(kk, []);
+    grid.get(kk).push(k);
+  }
+  const ptr = new Int32Array(nf + 1), idx = [], w = [];
+  for (let k = 0; k < nf; k++) {
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (let dk = -1; dk <= 1; dk++) {
+      const cand = grid.get(key(ci[3 * k] + di, ci[3 * k + 1] + dj, ci[3 * k + 2] + dk));
+      if (!cand) continue;
+      for (const m of cand) {
+        const dx = G.cen[3 * m] - G.cen[3 * k], dy = G.cen[3 * m + 1] - G.cen[3 * k + 1], dz = G.cen[3 * m + 2] - G.cen[3 * k + 2], d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > R2) continue;
+        if (G.nrm[3 * m] * G.nrm[3 * k] + G.nrm[3 * m + 1] * G.nrm[3 * k + 1] + G.nrm[3 * m + 2] * G.nrm[3 * k + 2] < 0.5) continue;
+        idx.push(m); w.push(G.area[m] * Math.exp(-d2 / s2));
+      }
+    }
+    ptr[k + 1] = idx.length;
+  }
+  S.kern = { ptr, idx: Int32Array.from(idx), w: Float32Array.from(w) };
+  return S.kern;
+}
+function surfJFrame(src, f) {           // smoothed in-surface current per triangle for display frame f
+  const S = src.surf, G = surfaceGeom(S), K = surfaceKernel(S), n = src.s.n_sv, sv = src.sv.subarray(f * n, (f + 1) * n);
+  const J0 = new Float32Array(S.nf * 3), ok0 = new Uint8Array(S.nf);
+  for (let k = 0; k < S.nf; k++) {     // per-triangle gradient: Vm is linear on each triangle
+    const ia = S.f[3 * k], ib = S.f[3 * k + 1], ic = S.f[3 * k + 2];
+    if (sv[ia] === 255 || sv[ib] === 255 || sv[ic] === 255) continue;
+    const V = [sv[ia], sv[ib], sv[ic]].map(q => q / 254 * 120 - 90);   // mV
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) J0[3 * k + i] -= V[j] * G.gA[9 * k + 3 * j + i];
+    ok0[k] = 1;
+  }
+  const J = new Float32Array(S.nf * 3), mag = new Float32Array(S.nf), ok = new Uint8Array(S.nf);
+  for (let k = 0; k < S.nf; k++) {     // Gaussian average over same-facing neighbours, then back into the tangent plane
+    if (!ok0[k]) continue;
+    let ws = 0, jx = 0, jy = 0, jz = 0;
+    for (let q = K.ptr[k]; q < K.ptr[k + 1]; q++) {
+      const m = K.idx[q]; if (!ok0[m]) continue;
+      const wt = K.w[q]; ws += wt; jx += wt * J0[3 * m]; jy += wt * J0[3 * m + 1]; jz += wt * J0[3 * m + 2];
+    }
+    jx /= ws; jy /= ws; jz /= ws;
+    const nx = G.nrm[3 * k], ny = G.nrm[3 * k + 1], nz = G.nrm[3 * k + 2], dn = jx * nx + jy * ny + jz * nz;
+    jx -= dn * nx; jy -= dn * ny; jz -= dn * nz;
+    J[3 * k] = jx; J[3 * k + 1] = jy; J[3 * k + 2] = jz; mag[k] = Math.hypot(jx, jy, jz); ok[k] = 1;   // mV/mm
+  }
+  return { J, mag, ok };
+}
+function surfaceJ(src) {                // current frame, plus a fixed colour scale over the beat (98th percentile)
+  const n = src.s.n_sv, nfr = src.sv.length / n, f = Math.min(Math.floor(st.t / src.s.disp_every), nfr - 1);
+  if (!src.sjCache) src.sjCache = new Map();
+  if (src.sjGmax === undefined) {      // robust fixed scale: 99th percentile of all active triangles over the beat
+    const vals = [];                     // (per-frame maxima are set by a few degenerate / chamber-boundary triangles)
+    for (let i = 0; i < nfr; i += 3) { const r = surfJFrame(src, i); for (let k = 0; k < r.mag.length; k += 2) if (r.mag[k] > 1) vals.push(r.mag[k]); }
+    vals.sort((a, b) => a - b); src.sjGmax = vals.length ? vals[Math.floor(vals.length * 0.99)] : 1;
+  }
+  if (!src.sjCache.has(f)) { if (src.sjCache.size > 40) src.sjCache.clear(); src.sjCache.set(f, surfJFrame(src, f)); }
+  return Object.assign({ gmax: src.sjGmax }, src.sjCache.get(f));
+}
+// Which surface triangles are the nearest surface along the view ray. The anatomy surface also holds the cavity
+// (endocardial) walls and the far side of the heart; drawn over a semi-transparent heart, their arrows would
+// pile up on the outer wall. Coarse z-buffer of the front-facing triangles; a triangle is visible when its
+// centroid lies within 1.5 mm of the nearest depth in its cell. Cached per view.
+function visibleFaces(S, W, H, scale) {
+  const key = [W, H, scale, st.yaw, st.pitch].join();
+  if (S.visKey === key) return S.vis;
+  const n = S.v.length / 3, P = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const p = project([S.v[3 * i], S.v[3 * i + 1], S.v[3 * i + 2]], W, H, scale); P[3 * i] = p[0]; P[3 * i + 1] = p[1]; P[3 * i + 2] = p[2]; }
+  const g = Math.max(2, Math.min(6, 1.2 * scale)), gw = Math.ceil(W / g) + 1, gh = Math.ceil(H / g) + 1;
+  const zb = new Float32Array(gw * gh).fill(-Infinity), front = new Uint8Array(S.nf), vis = new Uint8Array(S.nf);
+  for (let k = 0; k < S.nf; k++) {
+    const a = 3 * S.f[3 * k], b = 3 * S.f[3 * k + 1], c = 3 * S.f[3 * k + 2];
+    const x0 = P[a], y0 = P[a + 1], x1 = P[b], y1 = P[b + 1], x2 = P[c], y2 = P[c + 1];
+    const den = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
+    if (den >= 0) continue;                                  // back-facing (same test as drawSurface)
+    front[k] = 1;
+    const i0 = Math.max(0, Math.floor(Math.min(x0, x1, x2) / g)), i1 = Math.min(gw - 1, Math.ceil(Math.max(x0, x1, x2) / g));
+    const j0 = Math.max(0, Math.floor(Math.min(y0, y1, y2) / g)), j1 = Math.min(gh - 1, Math.ceil(Math.max(y0, y1, y2) / g));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const px = i * g, py = j * g;
+      const u = ((x1 - px) * (y2 - py) - (y1 - py) * (x2 - px)) / den, v = ((x2 - px) * (y0 - py) - (y2 - py) * (x0 - px)) / den, w = 1 - u - v;
+      if (u < -0.05 || v < -0.05 || w < -0.05) continue;
+      const z = u * P[a + 2] + v * P[b + 2] + w * P[c + 2];
+      if (z > zb[j * gw + i]) zb[j * gw + i] = z;
+    }
+  }
+  for (let k = 0; k < S.nf; k++) {
+    if (!front[k]) continue;
+    const a = 3 * S.f[3 * k], b = 3 * S.f[3 * k + 1], c = 3 * S.f[3 * k + 2];
+    const cx = (P[a] + P[b] + P[c]) / 3, cy = (P[a + 1] + P[b + 1] + P[c + 1]) / 3, cz = (P[a + 2] + P[b + 2] + P[c + 2]) / 3;
+    const i = Math.min(gw - 1, Math.max(0, Math.round(cx / g))), j = Math.min(gh - 1, Math.max(0, Math.round(cy / g)));
+    if (cz >= zb[j * gw + i] - 1.5) vis[k] = 1;
+  }
+  S.visKey = key; S.vis = vis;
+  return vis;
+}
+function surfaceCurrents(src, W, H, scale, items, coloured) {
+  const S = src.surf, G = surfaceGeom(S), sj = surfaceJ(src), vis = visibleFaces(S, W, H, scale), cands = [];
+  for (let k = 0; k < S.nf; k++) {
+    if (!vis[k] || !sj.ok[k] || !(sj.mag[k] > 0.1 * sj.gmax)) continue;    // nearest surface only; calm tissue left out
+    cands.push([sj.mag[k], k]);
+  }
+  cands.sort((a, b) => b[0] - a[0]);
+  // even spacing, strongest first: an arrow is kept only if no kept arrow lies within ARROW_SPACING mm
+  const sp = ARROW_SPACING, sp2 = sp * sp, taken = new Map(), top = [];
+  const ck = (i, j, k) => ((i + 512) * 1024 + (j + 512)) * 1024 + (k + 512);
+  for (const c of cands) {
+    const k = c[1], x = G.cen[3 * k], y = G.cen[3 * k + 1], z = G.cen[3 * k + 2];
+    const i0 = Math.floor(x / sp), j0 = Math.floor(y / sp), k0 = Math.floor(z / sp);
+    let near = false;
+    for (let di = -1; di <= 1 && !near; di++) for (let dj = -1; dj <= 1 && !near; dj++) for (let dk = -1; dk <= 1 && !near; dk++) {
+      const cell = taken.get(ck(i0 + di, j0 + dj, k0 + dk));
+      if (cell) for (const p of cell) if ((p[0] - x) ** 2 + (p[1] - y) ** 2 + (p[2] - z) ** 2 < sp2) { near = true; break; }
+    }
+    if (near) continue;
+    const kk = ck(i0, j0, k0);
+    if (!taken.has(kk)) taken.set(kk, []);
+    taken.get(kk).push([x, y, z]);
+    top.push(c);
+  }
+  const mmax = top.length ? top[0][0] : 1;
+  for (const [mg, k] of top) {
+    if (!coloured && mg < mmax * 0.08) break;
+    const jx = sj.J[3 * k], jy = sj.J[3 * k + 1], jz = sj.J[3 * k + 2], jn = sj.mag[k];
+    const c0 = [G.cen[3 * k], G.cen[3 * k + 1], G.cen[3 * k + 2]], L = coloured ? 7 : 12 * Math.sqrt(mg / mmax);
+    const p0 = project(c0, W, H, scale), p1 = project([c0[0] + jx / jn * L, c0[1] + jy / jn * L, c0[2] + jz / jn * L], W, H, scale);
+    items.push([Math.max(p0[2], p1[2]) + 5, 1, p0, p1, coloured ? magColor(jn / sj.gmax) : null]);
+  }
+  st.jlab.push(`surface 0 → ${sj.gmax.toFixed(1)} mV/mm`);
+}
+function allDipoles(src, W, H, scale, items) {
+  const V = src.s.n_vox, m = src.m, off = st.t * V * 3, sc = src.s.m_scale / 32767 * 1e6;   // µA·m
+  if (src.mGmax === undefined) {          // fixed colour scale: 99th percentile of |dipole| over the beat
+    const pk = [];
+    for (let t = 0; t < src.T; t += 2) { let mx = 0; const o = t * V * 3; for (let v = 0; v < V; v++) { const a = Math.hypot(m[o + 3 * v], m[o + 3 * v + 1], m[o + 3 * v + 2]); if (a > mx) mx = a; } pk.push(mx); }
+    pk.sort((a, b) => a - b); src.mGmax = (pk[Math.floor(pk.length * 0.99)] || 1);
+  }
+  for (let v = 0; v < V; v++) {
+    const a = m[off + 3 * v], b = m[off + 3 * v + 1], c = m[off + 3 * v + 2], mg = Math.hypot(a, b, c);
+    const x = mg / src.mGmax;
+    if (x < 0.03) continue;              // calm voxels left out, like still air on a wind map
+    const c0 = [src.vox[3 * v], src.vox[3 * v + 1], src.vox[3 * v + 2]], L = 7;
+    const p0 = project(c0, W, H, scale), p1 = project([c0[0] + a / mg * L, c0[1] + b / mg * L, c0[2] + c / mg * L], W, H, scale);
+    items.push([Math.max(p0[2], p1[2]) + 5, 1, p0, p1, magColor(x)]);
+  }
+  st.jlab.push(`arrows 0 → ${(src.mGmax * sc).toFixed(2)} µA·m per voxel`);
+}
+function drawSurface(S, W, H, scale, svf, g = ctx, sj = null) {  // svf: Vm per vertex (0..254, 255 = no data) or null
   const n = S.v.length / 3, P = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { const p = project([S.v[3 * i], S.v[3 * i + 1], S.v[3 * i + 2]], W, H, scale); P[3 * i] = p[0]; P[3 * i + 1] = p[1]; P[3 * i + 2] = p[2]; }
   const order = new Array(S.nf);
@@ -1356,7 +1571,9 @@ function drawSurface(S, W, H, scale, svf, g = ctx) {  // svf: Vm per vertex (0..
     const a = S.f[3 * k], b = S.f[3 * k + 1], c = S.f[3 * k + 2];
     const name = S.names[S.l[k]] || "", sh = shade[k];
     let col = CHAMBER[name] || [150, 150, 150], alpha = base;
-    if (svf) {
+    if (sj) {
+      if (sj.ok[k] && sj.mag[k] > 0.1 * sj.gmax) { col = magRGB(sj.mag[k] / sj.gmax); alpha = 0.92; }   // calm tissue keeps its tint
+    } else if (svf) {
       let q = 0, nq = 0;
       for (const v of [a, b, c]) if (svf[v] !== 255) { q += svf[v]; nq++; }
       if (nq) { col = vmRGB(q / nq * 255 / 254); alpha = 0.92; }
@@ -1536,7 +1753,8 @@ function init() {
         () => show("Select and copy below"));
     } else show("Select and copy below");
   };
-  for (const id of ["tSurf", "tVm", "tJ", "tSkin", "tSens", "tEcg"]) $(id).onchange = draw3d;
+  for (const id of ["tSurf", "tVm", "tJ", "jmode", "scol", "tSkin", "tSens", "tEcg"]) $(id).onchange = draw3d;
+  $("jbar").style.background = `linear-gradient(90deg, ${[0, .25, .5, .75, 1].map(magColor).join(",")})`;
   if (DATA.ecg) $("ecgsig").textContent = DATA.ecg.sigma;
   $("vFront").onclick = () => { st.yaw = 0; st.pitch = 0; draw3d(); };
   $("vSide").onclick = () => { st.yaw = -Math.PI / 2; st.pitch = 0; draw3d(); };
