@@ -23,6 +23,7 @@ from .. import paths
 from ..io import hearts as H
 from ..io import meshio
 from .eikonal import make_solver
+from .purkinje import PK_DEFAULTS, PurkinjeMixin  # noqa: F401  (PK_DEFAULTS re-exported)
 from .scenarios import Activation
 
 WHOLE_CLASSES = ["normal", "av_block", "lbbb", "rbbb", "scar", "ia_block", "ectopic_atrial", "long_qt"]
@@ -34,12 +35,13 @@ def _raw_whole(cohort, cid):
     cache = paths.cache_dir("strocchi") / f"whole_{cohort}_{cid}.npz"
     if cache.exists():
         d = np.load(cache)
-        return {k: d[k] for k in d.files}
+        if "phi" in d.files:                        # older caches lack the rotational / ventricular UVCs
+            return {k: d[k] for k in d.files}
     if cohort == "healthy":
         m = meshio.read_vtk_ascii(str(paths.STROCCHI_HEALTHY / f"{cid}.vtk"))
         pts, tets, tags, fib = m["points"], m["cells"], m["cell_data"]["ID"].astype(np.int64), m["cell_data"]["fibres"]
         pd = m["point_data"]
-        rho, z = pd["RHO.dat"], pd["Z.dat"]
+        rho, z, phi, vv = pd["RHO.dat"], pd["Z.dat"], pd["PHI.dat"], pd["V.dat"]
     else:
         d = paths.STROCCHI_HF / cid
         g = meshio.read_ensight_geo(str(d / f"{cid}.geo"))
@@ -49,11 +51,13 @@ def _raw_whole(cohort, cid):
         fib = meshio.read_ensight_var(str(d / f"{cid}.fiber.ens"), ne, 3)
         rho = meshio.read_ensight_var(str(d / f"{cid}_uvc_transmural.ens"), nn)
         z = meshio.read_ensight_var(str(d / f"{cid}_uvc_longitudinal.ens"), nn)
+        phi = meshio.read_ensight_var(str(d / f"{cid}_uvc_rotational.ens"), nn)
+        vv = meshio.read_ensight_var(str(d / f"{cid}_uvc_intraventricular.ens"), nn)
     land = {name: np.unique(tets[np.isin(tags, t)]) for name, t in
             (("svc", [16, 23]), ("ivc", [17, 24]), ("tv", [8]), ("mv", [7]))}
     # duplicate nodes per compartment: ventricles (1,2), LA (3), RA (4)
     groups = [(np.isin(tags, [1, 2]), "V"), (tags == 3, "LA"), (tags == 4, "RA")]
-    P, T, TAG, FIB, RHO, Z, ORIG, GRP = [], [], [], [], [], [], [], []
+    P, T, TAG, FIB, RHO, Z, PHI, VV, ORIG, GRP = [], [], [], [], [], [], [], [], [], []
     off = 0
     for gi, (mask, _) in enumerate(groups):
         tt = tets[mask]
@@ -63,10 +67,13 @@ def _raw_whole(cohort, cid):
         P.append(pts[used]); T.append(remap[tt]); TAG.append(tags[mask]); FIB.append(fib[mask])
         RHO.append(rho[used] if gi == 0 else np.full(used.size, -10.0))
         Z.append(z[used] if gi == 0 else np.full(used.size, -10.0))
+        PHI.append(phi[used] if gi == 0 else np.full(used.size, -10.0))
+        VV.append(vv[used] if gi == 0 else np.full(used.size, -10.0))
         ORIG.append(used); GRP.append(np.full(used.size, gi))
         off += used.size
     out = dict(pts=np.concatenate(P) * 1e-3, tets=np.concatenate(T), tags=np.concatenate(TAG),
                fib=np.concatenate(FIB), rho=np.concatenate(RHO), z=np.concatenate(Z),
+               phi=np.concatenate(PHI), v=np.concatenate(VV),
                orig=np.concatenate(ORIG), grp=np.concatenate(GRP))
     for k, v in land.items():
         out["land_" + k] = v
@@ -74,7 +81,14 @@ def _raw_whole(cohort, cid):
     return out
 
 
-def load_whole_heart(cohort="healthy", cid="01", chest_wall_m=0.02) -> H.HeartMesh:
+# Body-frame orientation: "canonical" rotates every heart so its long axis and LV->RV direction match fixed
+# vectors (hearts.APEX_DIR / RV_DIR); "ct" keeps each heart's own orientation from the CT scan (the Strocchi
+# meshes are in scanner LPS coordinates: x left, y posterior, z superior -> body x left, y superior, z anterior).
+ORIENTATION = "canonical"
+_LPS_TO_BODY = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]])
+
+
+def load_whole_heart(cohort="healthy", cid="01", chest_wall_m=0.02, orientation=None) -> H.HeartMesh:
     d = _raw_whole(cohort, cid)
     pts, tets, tags, fib, grp, orig = d["pts"], d["tets"], d["tags"], d["fib"], d["grp"], d["orig"]
     # canonical body orientation from the ventricles (same as load_strocchi)
@@ -84,6 +98,8 @@ def load_whole_heart(cohort="healthy", cid="01", chest_wall_m=0.02) -> H.HeartMe
     base = pts[lvn[z[lvn] > np.nanpercentile(z[lvn], 97)]].mean(0)
     rv_c, lv_c = pts[np.unique(tets[tags == 2])].mean(0), pts[lvn].mean(0)
     R = H.rotation_from_pairs(apex - base, rv_c - lv_c, H.APEX_DIR, H.RV_DIR)
+    if (orientation or ORIENTATION) == "ct":
+        R = _LPS_TO_BODY
     vent_c = pts[np.unique(tets[np.isin(tags, [1, 2])])].mean(0)
     body = (pts - vent_c) @ R.T                      # origin at the ventricular centroid
     region = np.select([tags == 1, tags == 2, tags == 3], [LV, RV, LA], RA)
@@ -91,7 +107,7 @@ def load_whole_heart(cohort="healthy", cid="01", chest_wall_m=0.02) -> H.HeartMe
                     points=body, tets=tets, fibres=fib @ R.T, region=region,
                     region_names={LV: "LV", RV: "RV", LA: "LA", RA: "RA"},
                     cv={"LV": (0.5, 0.2), "RV": (0.5, 0.2), "LA": (1.1, 0.6), "RA": (1.1, 0.6)},  # atrial bulk CV incl. fast tracts
-                    node_fields=dict(rho=d["rho"], z=d["z"], grp=grp),
+                    node_fields=dict(rho=d["rho"], z=d["z"], phi=d["phi"], v=d["v"], grp=grp),
                     skin_fn=H.HalfSpaceSkin(body[:, 2].max() + chest_wall_m),
                     sigma_region_scale={"LV": H._kvent(), "RV": H._kvent()},
                     frame=dict(R=R, centre=vent_c, cohort=cohort, cid=cid))
@@ -136,10 +152,15 @@ def load_whole_heart(cohort="healthy", cid="01", chest_wall_m=0.02) -> H.HeartMe
 
 
 # ------------------------------------------------------------------------------------------- simulator
-class WholeHeartSimulator:
-    def __init__(self, h: H.HeartMesh, eikonal=None):
+class WholeHeartSimulator(PurkinjeMixin):
+    """conduction: "purkinje" (default; calibrated rule-based Purkinje system, see cardiomag.sim.purkinje) or
+    "endo_layer" (the original: whole endocardium fast, two mid-septal roots, APD longer at the apex);
+    params override the Purkinje defaults."""
+
+    def __init__(self, h: H.HeartMesh, conduction="purkinje", eikonal=None, **params):
         assert h.kind == "whole"
         self.h = h
+        self.conduction, self.cparams = conduction, params
         self.g = make_solver(h.points, h.tets, h.fibres, eikonal)      # "graph" | "fim" (eikonal.make_solver)
         grp = h.node_fields["grp"]
         self.vent = grp == 0
@@ -162,6 +183,9 @@ class WholeHeartSimulator:
         self.lv_root = lv_endo[mid_lv & (d_lv < np.percentile(d_lv[mid_lv], 15))]
         self.rv_root = rv_endo[mid_rv & (d_rv < np.percentile(d_rv[mid_rv], 15))]
         self.lv_nodes = lv_n
+        self._ventricle_masks()
+        if conduction == "purkinje":
+            self._purkinje_setup()
         names = h.region_names
         self.vl0 = np.array([h.cv[names[r]][0] for r in h.region])
         self.vt0 = np.array([h.cv[names[r]][1] for r in h.region])
@@ -227,12 +251,19 @@ class WholeHeartSimulator:
         t_his = float(np.min(at_a[h.sites["AVN"]])) + av_delay
         roots = {"both": [(self.lv_root, t_his + rng.uniform(0, 3)), (self.rv_root, t_his + rng.uniform(3, 8))],
                  "rv": [(self.rv_root, t_his)], "lv": [(self.lv_root, t_his)]}[v_roots]
+        if self.conduction == "purkinje":
+            roots, fast, v_fast, vl, vt = self._purkinje_activation(rng, t_his, v_roots, vl, vt,
+                                                                    np.isin(h.region, [LV, RV]))
         at_v = self.g.solve(vl, vt, roots, blocked_nodes=blocked, fast_nodes=fast, v_fast=v_fast)
         at = np.where(self.vent, at_v, at_a)
-        # repolarisation: APD longer at the apex (z -> 0) and endocardium (rho -> 0)
+        # repolarisation: APD gradients (purkinje: longer at the base and endocardium, see cardiomag.sim.purkinje;
+        # endo_layer: the original, longer at the apex)
         rho = np.nan_to_num(self.rho, nan=0.5)
         zz = np.nan_to_num(self.z, nan=0.5)
-        apd = np.where(self.vent, apd_v0 - 20.0 * rho - 40.0 * (zz - 0.5) - 0.3 * (at - np.nanmin(at[self.vent])),
+        k_rho, k_z, k_at = 20.0, 40.0, 0.3
+        if self.conduction == "purkinje":
+            k_rho, k_z, k_at = self.pk["apd_rho"], self.pk["apd_z"], self.pk["apd_at"]
+        apd = np.where(self.vent, apd_v0 - k_rho * rho - k_z * (zz - 0.5) - k_at * (at - np.nanmin(at[self.vent])),
                        apd_a0)
         params.update(pr_ms=t_his, qrs_start=t_his)
         act = Activation(at_ms=at, sigma_scale=sigma_scale, label=label, params=params)

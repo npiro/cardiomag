@@ -207,7 +207,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
     <div class="card" id="ecgcard">
       <h2>12-lead ECG (simulated) <span class="stats" id="ecgstat"></span></h2>
       <canvas class="chart" id="ecgc"></canvas>
-      <p class="note">From the same current dipoles as the field: potentials on the chest of a homogeneous half-space torso (σ = <span id="ecgsig"></span> S/m), limb electrodes at the Mason–Likar torso positions, V1–V6 against Wilson's central terminal. Same gain in all leads; the bar is 1 mV. The simplified ventricular conduction system gives an abnormal QRS axis; see <a href="#m-ecg" id="ecgLink" style="color:var(--accent)">Model &amp; methods</a>.</p>
+      <p class="note">From the same current dipoles as the field: potentials in a homogeneous medium (σ = <span id="ecgsig"></span> S/m) at 3D torso positions, with V1–V6 on the chest and axillary lines, limb electrodes at the shoulders and left hip, and V1–V6 against Wilson's central terminal. Same gain in all leads; the bar is 1 mV. Details and checks: <a href="#m-ecg" id="ecgLink" style="color:var(--accent)">Model &amp; methods</a>.</p>
     </div>
   </div>
 
@@ -267,7 +267,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
     </div>
     <div class="card">
       <details><summary>About the physics</summary>
-        <p class="note">Simulated sources: activation from an anisotropic eikonal model (validated against the reference biatrial simulations, mean error ≈1 ms) with a template action potential; primary current J = −σᵢ∇Vₘ with an effective intracellular conductivity calibrated to the measured PTB P-wave (K<sub>cal</sub> = <span id="kcal"></span>). Current dipoles are lumped into 8–9 mm voxels; B at each sensor is computed here by Biot–Savart. All components are exact for a flat (half-space) chest, volume currents included; currents pointing straight out of the chest are magnetically silent. Measured sources are median beats from the PTB SQUID and Kiel OPM recordings on their own layouts (time relative to the R peak). Full equations and parameters: <a href="#model" id="physLink" style="color:var(--accent)">Model &amp; methods</a>.</p>
+        <p class="note">Simulated sources: activation from an anisotropic eikonal model (validated against the reference biatrial simulations, mean error ≤0.25 ms) with a template action potential; primary current J = −σᵢ∇Vₘ with an effective intracellular conductivity calibrated to the measured PTB P-wave (K<sub>cal</sub> = <span id="kcal"></span>). Current dipoles are lumped into 8–9 mm voxels; B at each sensor is computed here by Biot–Savart. All components are exact for a flat (half-space) chest, volume currents included; currents pointing straight out of the chest are magnetically silent. Measured sources are median beats from the PTB SQUID and Kiel OPM recordings on their own layouts (time relative to the R peak). Full equations and parameters: <a href="#model" id="physLink" style="color:var(--accent)">Model &amp; methods</a>.</p>
       </details>
     </div>
   </div>
@@ -371,7 +371,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 <figure class="pipe-diagram"><svg class="pd pd-wide" viewBox="0 0 880 300" role="img" aria-labelledby="pdT1"><title id="pdT1">CardioMag pipeline from heart mesh to anomaly score</title><defs><marker id="pArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="pd-ah"/></marker></defs><text x="312.0" y="24" class="pd-grp">simulated heart (CardioMag)</text><path d="M4 34 H620" class="pd-span"/><text x="760.0" y="24" class="pd-grp">acquisition + ML</text><path d="M644 34 H876" class="pd-span pd-span2"/><a href="#m-anatomy"><g class="pd-node"><rect x="0" y="64" width="112" height="108" rx="9" class="pd-box"/><text x="56.0" y="84" class="pd-t">Anatomy</text><text x="56.0" y="100" class="pd-o">mesh + fibres f</text><text x="56.0" y="116" class="pd-m">Zappon / Strocchi</text><text x="56.0" y="132" class="pd-m">body-frame rotation</text></g></a><a href="#m-eikonal"><g class="pd-node"><rect x="128" y="64" width="112" height="108" rx="9" class="pd-box"/><text x="184.0" y="84" class="pd-t">Activation</text><text x="184.0" y="100" class="pd-o">T(x)</text><text x="184.0" y="116" class="pd-m">anisotropic eikonal</text><text x="184.0" y="132" class="pd-m">Dijkstra on edges</text></g></a><path d="M113 118.0 H126" class="pd-ar" marker-end="url(#pArr)"/><a href="#m-ap"><g class="pd-node"><rect x="256" y="64" width="112" height="108" rx="9" class="pd-box"/><text x="312.0" y="84" class="pd-t">Transmembrane V</text><text x="312.0" y="100" class="pd-o">Vm(x, t)</text><text x="312.0" y="116" class="pd-m">template AP</text><text x="312.0" y="132" class="pd-m">APD gradient → T</text></g></a><path d="M241 118.0 H254" class="pd-ar" marker-end="url(#pArr)"/><a href="#m-current"><g class="pd-node"><rect x="384" y="64" width="112" height="108" rx="9" class="pd-box"/><text x="440.0" y="84" class="pd-t">Primary current</text><text x="440.0" y="100" class="pd-o">Jp = −σi ∇Vm</text><text x="440.0" y="116" class="pd-m">element dipoles</text><text x="440.0" y="132" class="pd-m">K_cal, K_vent</text></g></a><path d="M369 118.0 H382" class="pd-ar" marker-end="url(#pArr)"/><a href="#m-field"><g class="pd-node"><rect x="512" y="64" width="112" height="108" rx="9" class="pd-box"/><text x="568.0" y="84" class="pd-t">Magnetic field</text><text x="568.0" y="100" class="pd-o">B(r, t)</text><text x="568.0" y="116" class="pd-m">Biot–Savart</text><text x="568.0" y="132" class="pd-m">flat chest</text></g></a><path d="M497 118.0 H510" class="pd-ar" marker-end="url(#pArr)"/><a href="#m-sensors"><g class="pd-node"><rect x="640" y="64" width="112" height="108" rx="9" class="pd-box pd-acq"/><text x="696.0" y="84" class="pd-t">Sensors</text><text x="696.0" y="100" class="pd-o">Bs(t)  [pT]</text><text x="696.0" y="116" class="pd-m">array placement</text><text x="696.0" y="132" class="pd-m">noise, filter, window</text></g></a><path d="M625 118.0 H638" class="pd-ar" marker-end="url(#pArr)"/><a href="#m-ml"><g class="pd-node"><rect x="768" y="64" width="112" height="108" rx="9" class="pd-box pd-acq"/><text x="824.0" y="84" class="pd-t">ML detection</text><text x="824.0" y="100" class="pd-o">score → flag</text><text x="824.0" y="116" class="pd-m">CNN / AE / ResNet</text><text x="824.0" y="132" class="pd-m">healthy threshold</text></g></a><path d="M753 118.0 H766" class="pd-ar" marker-end="url(#pArr)"/><path d="M262 180 V186 H618 V180" class="pd-br"/><text x="440.0" y="204" class="pd-lin">linear chain:  B = W · Vm</text><text x="440.0" y="220" class="pd-m">lead field W computed once per placement</text><a href="#m-coupling"><g class="pd-node"><rect x="98" y="232" width="152" height="56" rx="9" class="pd-side"/><text x="174.0" y="252" class="pd-t">Conduction system</text><text x="174.0" y="268" class="pd-m">SAN · AV delay · His · BB/FO/CS</text></g></a><path d="M174.0 231 V175" class="pd-ar" marker-end="url(#pArr)"/><a href="#m-measured"><g class="pd-node"><rect x="626" y="232" width="140" height="56" rx="9" class="pd-side pd-meas"/><text x="696.0" y="252" class="pd-t">Measured MCG</text><text x="696.0" y="268" class="pd-m">PTB SQUID · Kiel OPM</text></g></a><path d="M696.0 231 V175" class="pd-ar pd-ar2" marker-end="url(#pArr)"/></svg><svg class="pd pd-narrow" viewBox="0 0 340 580" role="img" aria-labelledby="pdT2"><title id="pdT2">CardioMag pipeline from heart mesh to anomaly score</title><defs><marker id="pArrN" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="pd-ah"/></marker></defs><text x="8" y="18" class="pd-grp" text-anchor="start" style="text-anchor:start">tap a step for its section</text><a href="#m-anatomy"><g class="pd-node"><rect x="8" y="30" width="214" height="46" rx="9" class="pd-box"/><text x="115.0" y="50" class="pd-t">Anatomy  ·  mesh + fibres f</text><text x="115.0" y="66" class="pd-m">Zappon / Strocchi · body-frame rotation</text></g></a><a href="#m-eikonal"><g class="pd-node"><rect x="8" y="110" width="214" height="46" rx="9" class="pd-box"/><text x="115.0" y="130" class="pd-t">Activation  ·  T(x)</text><text x="115.0" y="146" class="pd-m">anisotropic eikonal · Dijkstra on edges</text></g></a><path d="M115.0 77 V108" class="pd-ar" marker-end="url(#pArrN)"/><a href="#m-ap"><g class="pd-node"><rect x="8" y="190" width="214" height="46" rx="9" class="pd-box"/><text x="115.0" y="210" class="pd-t">Transmembrane V  ·  Vm(x, t)</text><text x="115.0" y="226" class="pd-m">template AP · APD gradient → T</text></g></a><path d="M115.0 157 V188" class="pd-ar" marker-end="url(#pArrN)"/><a href="#m-current"><g class="pd-node"><rect x="8" y="270" width="214" height="46" rx="9" class="pd-box"/><text x="115.0" y="290" class="pd-t">Primary current  ·  Jp = −σi ∇Vm</text><text x="115.0" y="306" class="pd-m">element dipoles · K_cal, K_vent</text></g></a><path d="M115.0 237 V268" class="pd-ar" marker-end="url(#pArrN)"/><a href="#m-field"><g class="pd-node"><rect x="8" y="350" width="214" height="46" rx="9" class="pd-box"/><text x="115.0" y="370" class="pd-t">Magnetic field  ·  B(r, t)</text><text x="115.0" y="386" class="pd-m">Biot–Savart · flat chest</text></g></a><path d="M115.0 317 V348" class="pd-ar" marker-end="url(#pArrN)"/><a href="#m-sensors"><g class="pd-node"><rect x="8" y="430" width="214" height="46" rx="9" class="pd-box pd-acq"/><text x="115.0" y="450" class="pd-t">Sensors  ·  Bs(t)  [pT]</text><text x="115.0" y="466" class="pd-m">array placement · noise, filter, window</text></g></a><path d="M115.0 397 V428" class="pd-ar" marker-end="url(#pArrN)"/><a href="#m-ml"><g class="pd-node"><rect x="8" y="510" width="214" height="46" rx="9" class="pd-box pd-acq"/><text x="115.0" y="530" class="pd-t">ML detection  ·  score → flag</text><text x="115.0" y="546" class="pd-m">CNN / AE / ResNet · healthy threshold</text></g></a><path d="M115.0 477 V508" class="pd-ar" marker-end="url(#pArrN)"/><a href="#m-coupling"><g class="pd-node"><rect x="236" y="104" width="100" height="58" rx="9" class="pd-side"/><text x="286.0" y="124" class="pd-t">Conduction</text><text x="286.0" y="140" class="pd-m">SAN · AV · His</text><text x="286.0" y="156" class="pd-m">BB/FO/CS</text></g></a><path d="M235 133 H224" class="pd-ar" marker-end="url(#pArrN)"/><path d="M226 194 H232 V392 H226" class="pd-br"/><text x="286.0" y="289.0" class="pd-lin">B = W · Vm</text><text x="286.0" y="305.0" class="pd-m">linear</text><a href="#m-measured"><g class="pd-node"><rect x="236" y="424" width="100" height="58" rx="9" class="pd-side pd-meas"/><text x="286.0" y="444" class="pd-t">Measured</text><text x="286.0" y="460" class="pd-m">PTB SQUID</text><text x="286.0" y="476" class="pd-m">Kiel OPM</text></g></a><path d="M235 453 H224" class="pd-ar pd-ar2" marker-end="url(#pArrN)"/></svg><figcaption>Each step links to its section. Measured recordings enter at the sensor step and go through the same acquisition chain as the simulations.</figcaption></figure>
 <ol class="flow">
 <li><b>Anatomy</b>: tetrahedral heart mesh with fibre directions, rotated into a body frame.</li>
-<li><b>Activation times</b> \(T(\mathbf x)\) from an anisotropic eikonal model solved as shortest paths on the mesh edges.</li>
+<li><b>Activation times</b> \(T(\mathbf x)\) from an anisotropic eikonal model solved on the tetrahedra (exact local updates, no velocity correction).</li>
 <li><b>Transmembrane V</b> \(V_m(\mathbf x,t)\) from a template action potential shifted by \(T\) (and by a repolarisation time for whole beats).</li>
 <li><b>Primary current</b> \(\mathbf J_p=-\boldsymbol\sigma_i\nabla V_m\), integrated per element into current dipoles.</li>
 <li><b>Magnetic field</b> at each sensor by Biot–Savart; the whole chain is linear, \(\mathbf B = W\,\mathbf V_m\).</li>
@@ -396,20 +396,29 @@ with the origin at the ventricular centroid. The biatrial models use the princip
 <p>Activation time \(T(\mathbf x)\) satisfies the anisotropic eikonal equation
 \[ \sqrt{\nabla T^{\top} D(\mathbf x)\,\nabla T} = 1,\qquad D = v_t^2\,I + (v_l^2 - v_t^2)\,\mathbf f\mathbf f^{\top}, \]
 where \(\mathbf f\) is the unit fibre direction and \(v_l, v_t\) are the conduction velocities along and across fibres. Boundary conditions are stimulus sites with prescribed onset times.</p>
-<h4>Graph discretisation</h4>
-<p>Every unique mesh edge \(\mathbf d = \mathbf x_j - \mathbf x_i\) (in mm) gets the anisotropic travel time of one adjacent tetrahedron (its fibre \(\mathbf f\)):
-\[ w_{ij} = \sqrt{\frac{(\mathbf d\cdot\mathbf f)^2}{(\gamma v_l)^2} + \frac{|\mathbf d|^2 - (\mathbf d\cdot\mathbf f)^2}{(\gamma v_t)^2}} . \]
-Activation times are shortest-path distances (Dijkstra) from a virtual source node \(s\) joined to every stimulus node \(k\) by an edge of weight equal to its onset \(t_k\):
-\[ T(i) = \min_{k}\Big(t_k + \min_{\text{paths }k\to i} \sum_{(a,b)\in\text{path}} w_{ab}\Big). \]
-Paths along edges zig-zag and are longer than straight lines, so graph times overestimate the continuum solution. A single factor \(\gamma = 1.08\) on the velocities corrects this. It was calibrated against the reference (DREAM) activation of the four biatrial models: mean absolute error 0.9–1.4 ms.</p>
-<p><b>Fast endocardial layer</b> (ventricles, a Purkinje surrogate): edges with both ends in the layer \(\rho \le 0.05\) conduct isotropically, \(w_{ij} = |\mathbf d| / (\gamma v_f)\), with \(v_f \sim \mathcal U(1.0, 1.5)\) mm/ms.</p>
-<p><b>Blocked tissue</b> (scar): its nodes are removed from the graph, so \(T = \infty\).</p>
+<h4>Tetrahedral discretisation</h4>
+<p>Inside each tetrahedron \(T\) is linear. The arrival time at a vertex \(a\) is the minimum, over points \(\mathbf p\) of the opposite face, of \(T(\mathbf p) + \lVert\mathbf x_a - \mathbf p\rVert_{D^{-1}}\) (Fu, Kirby &amp; Whitaker 2013). With \(\mathbf p = \mathbf x_d + E\boldsymbol\lambda\) the stationary point is closed-form,
+\[ \boldsymbol\lambda = Q^{-1}(\mathbf b - \delta\,\mathbf t),\qquad \delta^2 = \frac{\mathbf a^{\top}M\mathbf a - \mathbf b^{\top}Q^{-1}\mathbf b}{1 - \mathbf t^{\top}Q^{-1}\mathbf t}, \]
+with \(M = D^{-1}\), \(Q = E^{\top}ME\), \(\mathbf b = E^{\top}M\mathbf a\) and \(\mathbf t\) the time differences across the face. Edge and vertex updates cover the boundary cases. Nodes are processed in order of arrival time and re-queued whenever their time decreases (a small compiled kernel). The front may cross an element anywhere, not only along its edges, so no velocity correction is needed. Stimuli are nodes with prescribed onset times.</p>
+<p><b>Purkinje layer</b> (ventricles): tetrahedra with all four nodes in the fast endocardial layer conduct isotropically at \(v_f = 2.3\) mm/ms \(\times\,\mathcal U(0.9, 1.1)\); so do the layer's surface triangles and edges, so the layer also conducts where it is a single element thick. The layer is the endocardium (\(\rho \le 0.07\)) up to \(z<0.94\) in the LV and \(z<0.81\) in the RV, plus both septal surfaces up to \(z<0.97\) (\(z\): apex 0, base 1). See section 4 for the start sites and how the values were calibrated.</p>
+<p><b>Blocked tissue</b> (scar): its nodes never activate (\(T = \infty\)) and are not used in any update.</p>
+<p>Validation (<code>scripts/validate_eikonal.py</code>):</p>
+<ul>
+<li><b>Exact plane wave</b> on an irregular 1.9 mm mesh: error 0.004 ms isotropic, against a 0.8 ms standard deviation (3.7 ms max) for the edge graph below. With 3:1 anisotropy at an oblique fibre angle: standard deviation 0.8 ms against 2.2 ms.</li>
+<li><b>Biatrial reference activation</b> (DREAM, models S1–S4): mean absolute error 0.01–0.23 ms with the nominal velocities, against 1.0–1.6 ms for the graph. The best-fitting velocity factor is 1.000.</li>
+<li><b>Cost:</b> about 12 s per whole-heart beat, 3× the graph.</li>
+</ul>
+<h4>Edge-graph solver (used until 2026-12)</h4>
+<p>The first version computed activation times as shortest paths (Dijkstra) on the mesh edges. Each edge \(\mathbf d\) (mm) got the anisotropic travel time of one adjacent tetrahedron,
+\(w_{ij} = \sqrt{(\mathbf d\cdot\mathbf f)^2/(\gamma v_l)^2 + (|\mathbf d|^2 - (\mathbf d\cdot\mathbf f)^2)/(\gamma v_t)^2}\).
+Paths along edges zig-zag and are longer than straight lines, so a factor \(\gamma = 1.08\) on the velocities, fitted on the biatrial reference, corrected the overestimate. The overestimate grows with anisotropy, however. In ventricular myocardium (\(v_l/v_t \approx 3\)–4) the graph was still about 20 % slow over long paths after this correction. Activating the myocardium of heart 01 from one septal site, without the fast layer, gives a graph-to-tetrahedral time ratio of 1.20 (median over nodes beyond 20 ms; 10th–90th percentile 1.11–1.25) and a total activation time of 224 against 184 ms. With isotropic conduction the ratio is 0.97. Normal beats run mostly along the isotropic Purkinje layer and were barely affected (QRS −0.3 ms, axis +2°), but bundle-branch blocks, which cross 100 ms or more of myocardium, were 22 ms longer than on the tetrahedral solver. The first calibration of the conduction system had absorbed the error into faster myocardium (\(v_l\) scale at its upper bound, 1.5; \(v_t\) scale 1.17). The conduction system was therefore recalibrated on the tetrahedral solver (section 4), which is now the default. The recalibration lowered the transverse velocity by 23 %, to the lower search bound (0.18 mm/ms), and the longitudinal velocity by 5 %. It also moved the RV breakthrough 2.4 ms later and the RV fast layer's upper edge from \(z = 0.89\) to 0.81. The graph remains available with <code>CARDIOMAG_EIKONAL=graph</code>.</p>
+<p><b>Noise at the triangle scale</b> (as in the surface-current arrows): the residual of a local plane fit to activation time on the display surface. A smooth field gives 0.05 ms, the graph 0.39 ms and the tetrahedral solver 0.32 ms. With isotropic conduction both give 0.16 ms. About half of the remaining small-scale structure comes with 3:1 anisotropy (first-order discretisation error and occasional fibre jumps between elements); the rest is in the activation pattern and the surface sampling. The viewer smooths surface currents over ~3 mm for display.</p>
 <table>
 <tr><th>Tissue</th><th>\(v_l\) (mm/ms)</th><th>\(v_t\) (mm/ms)</th></tr>
 <tr><td>Atria S1–S4</td><td colspan="2">per region from the published models (bulk, crista terminalis, pectinate muscles, Bachmann's bundle, …)</td></tr>
 <tr><td>Atria (whole heart)</td><td>1.1</td><td>0.6 (bulk incl. fast tracts)</td></tr>
-<tr><td>Ventricular myocardium</td><td>0.5</td><td>0.2</td></tr>
-<tr><td>Fast endocardial layer</td><td colspan="2">1.0–1.5, isotropic</td></tr>
+<tr><td>Ventricular myocardium</td><td>0.71 (0.5 × 1.42)</td><td>0.18 (0.2 × 0.9)</td></tr>
+<tr><td>Purkinje layer</td><td colspan="2">2.3, isotropic</td></tr>
 </table>
 <p>Each sample scales all velocities by a common factor \(\mathcal U(0.9, 1.1)\).</p>
 
@@ -419,7 +428,33 @@ Paths along edges zig-zag and are longer than straight lines, so graph times ove
 \[ t^{\text{LA}}_c = \min_{i\in \text{RA}_c} T(i) + \delta_c,\qquad t^{\text{RA}}_c = \min_{j\in \text{LA}_c} T(j) + \delta_c . \]</p>
 <p><b>AV node and His.</b> The AV node is RA tissue within 4 mm of the point on the tricuspid ring closest to the ventricular septum. Ventricular activation starts at
 \[ t_{\text{His}} = \min_{i\in\text{AVN}} T(i) + \delta_{AV},\qquad \delta_{AV}\sim\mathcal U(50, 90)\ \text{ms}. \]
-Two septal roots, mid-septal endocardial nodes (\(0.35<z<0.65\)) closest to the other ventricle, fire at \(t_{\text{His}}+\mathcal U(0,3)\) (LV) and \(t_{\text{His}}+\mathcal U(3,8)\) ms (RV). The ventricle-only models use the same roots with \(t_{\text{His}} = 0\).</p>
+The Purkinje system then starts the ventricles at four sites, each a 6 mm patch of endocardium, placed with the anatomy's universal ventricular coordinates (apicobasal \(z\), rotational \(\varphi\) measured from the septal centre):</p>
+<ul>
+<li>three LV breakthroughs after Durrer et al. (1970): central left septum (\(z = 0.5\), \(t_{\text{His}}\)), high anterior paraseptal (\(z = 0.65\), \(\Delta\varphi = +0.7\) rad, +2 ms) and low posterior paraseptal (\(z = 0.33\), \(\Delta\varphi = -0.7\) rad, +3 ms);</li>
+<li>one RV site at the anterior papillary muscle insertion (most anterior RV free-wall endocardium at \(z = 0.35\)), +8.6 ms;</li>
+<li>each site jitters by \(\pm 1\) ms. LBBB removes the LV Purkinje layer and LV sites, RBBB the RV ones. The ventricle-only models use the same system with \(t_{\text{His}} = 0\).</li>
+</ul>
+<p><b>How the conduction system was calibrated.</b> The original model made the whole endocardium fast (1.0–1.5 mm/ms, two mid-septal roots). Its 12-lead ECG had a right-superior QRS axis and a discordant T wave. The endocardium activated almost at once, so waves then swept around the LV along the fibres, where the intracellular conductivity and hence the dipoles are largest; the RV contributed as much as the LV free wall. The current values come from an automated search (separable CMA-ES over 11 parameters, \(\approx\)290 evaluations on the edge-graph solver, then 217 more on the tetrahedral solver starting from that optimum; section 3 explains why it was repeated). It ran on six healthy hearts (normal, LBBB and RBBB beats) against ECG norms, Durrer's activation timing and the measured PTB MCG maps at the anatomical array position, and was checked on 14 more hearts (code: <code>sim/purkinje.py</code>, <code>sim/calibrate_conduction.py</code>, <code>sim/conduction_check.py</code>).</p>
+<p><b>Result</b> on 20 healthy hearts (hearts 01, 03, 05, 07, 09 and 11 were used for the search, the other 14 were held out; their medians differ by under 6 ms in QRS duration). Normal, LBBB and RBBB beat of every heart, same random seeds for both models. Remaining deviations: the precordial transition is late (V5 instead of V3–V4) and LBBB keeps a small r in V1. None of the 217 settings tried on the tetrahedral solver fixed either. They probably come from the ECG model (unbounded homogeneous conductor, fixed electrode positions, section 14) or from the anatomy rather than from these parameters.</p>
+<table>
+<tr><th>Metric (20 healthy hearts, median [range])</th><th>Target</th><th>Original model<br><span class="note">whole endocardium fast, edge-graph solver</span></th><th>Calibrated Purkinje model<br><span class="note">tetrahedral solver</span></th></tr>
+<tr><td>QRS duration (ms)</td><td>60–95</td><td>75 <span class="note">[65, 93]</span><br>100 % in range</td><td>67 <span class="note">[59, 86]</span><br>90 % in range</td></tr>
+<tr><td>Frontal QRS axis (°)</td><td>−30 to 90</td><td>−68 <span class="note">[−175, 175]</span><br>15 % in range</td><td>19 <span class="note">[−11, 86]</span><br>100 % in range</td></tr>
+<tr><td>QRS–T angle (°)</td><td>&lt; 45 (calibration)</td><td>57 <span class="note">[15, 177]</span><br>45 % in range</td><td>29 <span class="note">[2, 46]</span><br>95 % in range</td></tr>
+<tr><td>T wave upright in II</td><td>upright</td><td>0 %</td><td>100 %</td></tr>
+<tr><td>V1 R/S</td><td>≤ 1</td><td>17.42 <span class="note">[1.47, &gt;100]</span><br>0 % in range</td><td>0.68 <span class="note">[0.54, 1.05]</span><br>95 % in range</td></tr>
+<tr><td>V6 R/S</td><td>≥ 1</td><td>2.09 <span class="note">[0.82, 3.47]</span><br>95 % in range</td><td>2.40 <span class="note">[1.64, 3.30]</span><br>100 % in range</td></tr>
+<tr><td>Precordial transition (lead V<i>n</i>)</td><td>V3–V4</td><td>1 <span class="note">[1, 1]</span><br>0 % in range</td><td>5 <span class="note">[1, 5]</span><br>10 % in range</td></tr>
+<tr><td>First LV breakthrough (ms)</td><td>≤ 5 (Durrer)</td><td>0.0 <span class="note">[0.0, 0.6]</span><br>100 % in range</td><td>2.7 <span class="note">[2.1, 3.6]</span><br>100 % in range</td></tr>
+<tr><td>Septum: left minus right side (ms)</td><td>&lt; 0 (left first)</td><td>−23 <span class="note">[−27, −17]</span><br>100 % in range</td><td>−17 <span class="note">[−22, −13]</span><br>100 % in range</td></tr>
+<tr><td>RV end minus LV end (ms)</td><td>≤ 0 (posterobasal LV last)</td><td>0 <span class="note">[−18, 16]</span><br>45 % in range</td><td>0 <span class="note">[−10, 11]</span><br>55 % in range</td></tr>
+<tr><td>LBBB QRS duration (ms)</td><td>120–180</td><td>178 <span class="note">[148, 217]</span><br>50 % in range</td><td>140 <span class="note">[114, 163]</span><br>90 % in range</td></tr>
+<tr><td>LBBB V1 R/S</td><td>≤ 0.5 (QS / rS)</td><td>1.82 <span class="note">[1.09, 2.44]</span><br>0 % in range</td><td>0.85 <span class="note">[0.60, 1.38]</span><br>0 % in range</td></tr>
+<tr><td>RBBB QRS duration (ms)</td><td>120–170</td><td>188 <span class="note">[157, 223]</span><br>15 % in range</td><td>132 <span class="note">[110, 158]</span><br>80 % in range</td></tr>
+<tr><td>RBBB V1 R/S</td><td>≥ 1 (rsR′)</td><td>6.78 <span class="note">[2.92, 24.78]</span><br>100 % in range</td><td>5.16 <span class="note">[1.74, 12.94]</span><br>100 % in range</td></tr>
+<tr><td>PTB MCG map correlation, QRS (anatomical array position)</td><td>higher is better</td><td>−0.08 <span class="note">(mean)</span></td><td>0.65 <span class="note">(mean)</span></td></tr>
+<tr><td>PTB MCG map correlation, T wave (anatomical array position)</td><td>higher is better</td><td>−0.46 <span class="note">(mean)</span></td><td>0.85 <span class="note">(mean)</span></td></tr>
+</table>
 
 <h3 id="m-ap">5. Action potential and repolarisation</h3>
 <p><b>Depolarisation only</b> (atria-only and ventricles-only sources, short windows):
@@ -430,8 +465,8 @@ with \(V_r=-85\) mV, \(V_p = 20\) mV and \(\tau_u = 1\) ms.</p>
 \[ u = \tfrac12\Big[1+\tanh\tfrac{t-T}{\tau_u}\Big],\quad r = \tfrac12\Big[1+\tanh\tfrac{t-R}{\tau_r}\Big],\quad \phi = \operatorname{clip}\!\Big(\tfrac{t-T}{R-T},0,1\Big), \]
 with \(\tau_r = 30\) ms (phase-3 width) and a slow 15 % plateau decline.</p>
 <p><b>Action potential duration.</b> Ventricles:
-\[ \text{APD} = \text{APD}_0 - 20\,\rho - 40\,(z-0.5) - 0.3\,\big(T - \min T_{\text{vent}}\big)\ \ \text{ms},\qquad \text{APD}_0\sim\mathcal U(260,300). \]
-This makes the APD longer at the apex and endocardium and shorter for late activation, which gives the concordant (upright) T wave seen in measured MCG. The simulated R- and T-peak maps correlate at +0.65 to +0.70; the PTB recording gives +0.88. Atria: \(\text{APD} \sim \mathcal U(180,220)\) ms, which produces an atrial repolarisation (Ta) wave hidden in the QRS.</p>
+\[ \text{APD} = \text{APD}_0 - 10\,\rho + 19\,(z-0.5) - 1.5\,\big(T - \min T_{\text{vent}}\big)\ \ \text{ms},\qquad \text{APD}_0\sim\mathcal U(260,300). \]
+The APD is longer at the endocardium and the base and shorter for late activation (calibrated with the conduction system, section 4). Repolarisation therefore runs from epicardium to endocardium and from apex to base, opposite to activation, which gives the concordant (upright) T wave of a normal ECG and the positively correlated R- and T-peak maps of the measured MCG (PTB: +0.88). The original model had the opposite apicobasal gradient (\(-40\,(z-0.5)\)) and a weak activation coupling (0.3), which only looked concordant together with its wrong QRS direction. Atria: \(\text{APD} \sim \mathcal U(180,220)\) ms, which produces an atrial repolarisation (Ta) wave hidden in the QRS.</p>
 
 <h3 id="m-sigma">6. Conductivity and calibration</h3>
 <p>The intracellular conductivity tensor per element is
@@ -440,9 +475,9 @@ using \(v\propto\sqrt{\sigma}\) for the anisotropy ratio. 0.174 S/m is the stand
 <table>
 <tr><th>Factor</th><th>Value</th><th>How it was set</th></tr>
 <tr><td>\(K_{\text{cal}}\)</td><td>0.33</td><td>least-squares fit of the simulated to the measured PTB P-wave amplitude over the four biatrial patients (all regions, uniform)</td></tr>
-<tr><td>\(\kappa_{\text{reg}}\) = \(K_{\text{vent}}\) in LV/RV</td><td>5.9</td><td>matches the model-free QRS/P amplitude ratio of the measured recordings (median 15.6 over PTB and 7 Kiel subjects); with it the PTB-layout QRS peak is ≈47 pT against 48 pT measured</td></tr>
+<tr><td>\(\kappa_{\text{reg}}\) = \(K_{\text{vent}}\) in LV/RV</td><td>7.3</td><td>matches the model-free QRS/P amplitude ratio of the measured recordings (median 15.6 over PTB and 7 Kiel subjects). It was 5.9 for the original conduction model; the calibrated Purkinje model lowers the simulated QRS/P ratio by a further factor 1.24.</td></tr>
 </table>
-<p>\(K_{\text{vent}}\) compensates for the eikonal ventricles activating too synchronously (opposite walls cancel). It is an effective amplitude factor, not a physiological conductivity. In scar, \(\boldsymbol\sigma_i = 0\): the tissue neither conducts nor generates current.</p>
+<p>\(K_{\text{vent}}\) is an effective amplitude factor, not a physiological conductivity. It was first attributed to cancellation between opposite walls of the too-synchronous original activation; the calibrated, physiologically ordered activation needs an even larger factor, so cancellation is not the cause. Remaining candidates are the atrial amplitude (\(K_{\text{cal}}\) from four atrial models), the template action potential and the flat-chest volume conductor. In scar, \(\boldsymbol\sigma_i = 0\): the tissue neither conducts nor generates current.</p>
 
 <h3 id="m-current">7. Primary current and current dipoles</h3>
 <p>\(V_m\) is linear inside each tetrahedron \(e\) (nodal values \(V_k\), shape-function gradients \(\mathbf g_{ek}\)), so the gradient and the primary current are constant per element:
@@ -691,33 +726,30 @@ The posterior weight per class is also a diagnosis. ModelFit can recover silent 
 <h3 id="m-ecg">14. 12-lead ECG</h3>
 <p>The viewer derives a standard 12-lead ECG from the same voxel current dipoles \(\mathbf p_k(t)\) that produce the field, so the ECG and the MCG of a simulated beat are consistent by construction.</p>
 <ul>
-<li><b>Volume conductor.</b> A homogeneous half-space bounded by the chest, with conductivity \(\sigma = 0.2\) S/m. On an insulating plane boundary the potential is twice the infinite-medium potential:
-\[ \phi(\mathbf r, t) = \frac{2}{4\pi\sigma}\sum_k \frac{\mathbf p_k(t)\cdot(\mathbf r-\mathbf c_k)}{\lvert\mathbf r-\mathbf c_k\rvert^3}. \]</li>
-<li><b>Electrodes.</b> Every electrode lies on the chest, i.e. on the conductor's boundary:
+<li><b>Volume conductor.</b> A homogeneous medium with conductivity \(\sigma = 0.2\) S/m (a "pseudo-ECG"):
+\[ \phi(\mathbf r, t) = \frac{1}{4\pi\sigma}\sum_k \frac{\mathbf p_k(t)\cdot(\mathbf r-\mathbf c_k)}{\lvert\mathbf r-\mathbf c_k\rvert^3}. \]</li>
+<li><b>Electrodes</b> at 3D torso positions for a heart centroid about 35 mm left of the midline at the 4th–5th intercostal level:
   <ul>
-  <li>Precordial V1–V6 sit at their anatomical positions for a heart centroid about 35 mm left of the midline: V1 and V2 at the 4th intercostal space beside the sternum, V4 at the 5th intercostal space on the mid-clavicular line, V3 between them, and V5 and V6 further left at the V4 level.</li>
-  <li>The limb electrodes use the Mason–Likar torso positions (RA and LA below the clavicles, LL on the left lower abdomen), as in exercise ECG.</li>
-  <li>Their height comes from the chest surface model.</li>
+  <li>V1 and V2 at the 4th intercostal space beside the sternum, V4 at the 5th intercostal space on the mid-clavicular line, V3 between them, all on the chest surface;</li>
+  <li>V5 on the anterior axillary line (50 mm behind the chest surface) and V6 on the mid-axillary line (110 mm, the mid-coronal plane);</li>
+  <li>RA, LA and LL where the limbs join the torso (shoulders and left hip) in the mid-coronal plane. The limbs conduct, so a wrist or ankle electrode measures the potential of that junction, and the limb leads see the heart from far away as in Einthoven's triangle.</li>
   </ul></li>
+<li><b>Check.</b> For a single dipole at the heart's centre, leads I and aVF recover the dipole's frontal axis within about 17° (the off-centre heart stretches the limb-lead triangle, as Burger's triangle does for real ECGs), and its anterior-posterior component moves the axis by less than 8°.</li>
 <li><b>Leads.</b> \(\mathrm I=\phi_{LA}-\phi_{RA}\), \(\mathrm{II}=\phi_{LL}-\phi_{RA}\), \(\mathrm{III}=\phi_{LL}-\phi_{LA}\). The augmented leads aVR, aVL and aVF are each electrode against the mean of the other two. \(V_i=\phi_{V_i}-\mathrm{WCT}\), with Wilson's central terminal \(\mathrm{WCT}=(\phi_{RA}+\phi_{LA}+\phi_{LL})/3\).</li>
 <li><b>Amplitudes</b> inherit the dipole calibration (\(K_{\text{cal}}\) from the PTB P wave and \(K_{\text{vent}}\) from the QRS/P ratio), so they are indicative, not fitted to ECGs.</li>
 </ul>
-<h4>How the simulated ECG compares with clinical norms</h4>
-<p>Healthy whole hearts 01, 05 and 09, one beat per scenario. QRS width runs from the first to the last ventricular activation time. The axes are frontal-plane axes from the net areas of I and aVF (0° = leftward, +90° = inferior). V1 R/S and V6 R/S are the largest positive and negative QRS deflections, in mV.</p>
+<p class="note">An earlier version (November 2026) put every electrode on the anterior chest of a half-space, with the limb electrodes at the Mason–Likar positions. The nearby anterior sources, mostly the RV, then dominated even the limb leads and rotated the frontal axis by up to about 100°, so it was replaced.</p>
 <table>
-<tr><th>Scenario</th><th>QRS width, ms</th><th>QRS axis</th><th>T axis</th><th>V1 R / S</th><th>V6 R / S</th><th>Clinical normal</th></tr>
-<tr><td>normal</td><td>78–100</td><td>−161° to −179°</td><td>−98° to −113°</td><td>2.5–3.1 / 0.1–0.7</td><td>0.2–0.3 / 0.5–0.7</td><td>QRS &lt; 120 ms, axis −30° to +90°, T concordant; V1 rS, V6 qR</td></tr>
-<tr><td>LBBB</td><td>189–213</td><td>+157° to +169°</td><td>−55° to −65°</td><td>3.0–3.4 / 1.4–1.5</td><td>0.2–0.3 / 0.3–0.5</td><td>QRS ≥ 120 ms, broad notched R in I, V6; deep QS in V1</td></tr>
-<tr><td>RBBB</td><td>183–235</td><td>−139° to −145°</td><td>−14° to +36°</td><td>1.9–2.5 / 0.2–0.7</td><td>0.2–0.5 / 0.6–0.9</td><td>QRS ≥ 120 ms, rSR′ in V1, wide S in I, V6</td></tr>
-<tr><td>long QT</td><td>72–94</td><td>+175° to −166°</td><td>−119° to −124°</td><td>2.9–3.4 / 0.4–0.6</td><td>0.4–0.5 / 0.6–0.8</td><td>as normal, QT prolonged</td></tr>
+<tr><th>Simulated 12-lead ECG (20 healthy hearts, median [range])</th><th>Normal</th><th>LBBB</th><th>RBBB</th></tr>
+<tr><td>QRS duration (ms)</td><td>67 <span class="note">[59, 86]<br>norm 60–95 (&lt; 120)</span></td><td>140 <span class="note">[114, 163]<br>norm 120–180</span></td><td>132 <span class="note">[110, 158]<br>norm 120–170</span></td></tr>
+<tr><td>Frontal QRS axis (°)</td><td>19 <span class="note">[−11, 86]<br>norm −30 to 90</span></td><td>−91 <span class="note">[−130, 2]<br>norm often left</span></td><td>−72 <span class="note">[−171, 177]<br>norm variable</span></td></tr>
+<tr><td>Frontal T axis (°)</td><td>48 <span class="note">[34, 63]<br>norm 0–90</span></td><td>48 <span class="note">[28, 59]</span></td><td>53 <span class="note">[35, 74]</span></td></tr>
+<tr><td>QRS–T angle (°)</td><td>29 <span class="note">[2, 46]<br>norm &lt; 45</span></td><td>137 <span class="note">[46, 179]<br>norm wide</span></td><td>120 <span class="note">[18, 170]<br>norm wide</span></td></tr>
+<tr><td>V1 R/S</td><td>0.68 <span class="note">[0.54, 1.05]<br>norm ≤ 1</span></td><td>0.85 <span class="note">[0.60, 1.38]<br>norm ≤ 0.5</span></td><td>5.16 <span class="note">[1.74, 12.94]<br>norm ≥ 1</span></td></tr>
+<tr><td>V6 R/S</td><td>2.40 <span class="note">[1.64, 3.30]<br>norm ≥ 1</span></td><td>6.01 <span class="note">[2.91, 16.88]<br>norm ≥ 1</span></td><td>1.80 <span class="note">[1.12, 2.48]<br>norm broad S</span></td></tr>
+<tr><td>Precordial transition (lead V<i>n</i>)</td><td>5 <span class="note">[1, 5]<br>norm V3–V4</span></td><td>6 <span class="note">[1, 6]</span></td><td>1 <span class="note">[1, 1]</span></td></tr>
+<tr><td>Lead II QRS peak-to-peak (mV)</td><td>0.32 <span class="note">[0.25, 0.46]<br>norm 0.5–2</span></td><td>0.22 <span class="note">[0.15, 0.31]</span></td><td>0.26 <span class="note">[0.18, 0.36]</span></td></tr>
 </table>
-<div class="callout"><b>Known bias.</b> The QRS durations are right for the normal beat and long for the bundle-branch blocks, and the timing of P, QRS and T is plausible. The <b>direction</b> of ventricular activation is not:
-<ul>
-<li>The mean QRS vector points right, superior and posterior (frontal axis about ±170°, against −30° to +90° clinically). So lead II and V6 are mostly negative, aVR is positive, and V1 shows a tall R instead of rS.</li>
-<li>The T vector is superior and rightward instead of concordant with a normal QRS.</li>
-<li>The atrial P vector is physiological (leftward, slightly inferior), and the signs and the anatomy's orientation check out.</li>
-</ul>
-The cause is the simplified conduction system: a fast endocardial layer activates the ventricles almost at once, opposite walls cancel, and the late posterobasal activation dominates. The MCG has the same bias, partly absorbed by the large array shift found when registering against PTB (section 9). Treat the ECG as a consistency view of the same model, not as a realistic ECG, until the conduction system is refined.</div>
 <p class="note">Code: <code>cardiomag/physics/ecg.py</code> (Python) and <code>computeECG</code> in the viewer.</p>
 
 <h3 id="m-measured">15. Measured recordings</h3>
@@ -728,11 +760,11 @@ The cause is the simplified conduction system: a fast endocardial layer activate
 <li>Activation is an eikonal model, not reaction–diffusion: no wavefront curvature, source–sink or restitution effects, and no re-entry.</li>
 <li>The action potential is a template (no ionic model). Repolarisation gradients are imposed, not emergent.</li>
 <li>The volume conductor is a half-space: only the normal component is exact, and torso and lung inhomogeneities are ignored.</li>
-<li>The Purkinje system is a thin fast endocardial layer with two septal roots. Ventricular amplitudes rely on the effective factor \(K_{\text{vent}}\). The resulting ventricular activation is too synchronous, and its heart vector points posterior-superior instead of left-inferior, which the 12-lead ECG makes visible (section 14).</li>
+<li>The Purkinje system is rule-based: a fast endocardial layer with four breakthrough sites, calibrated against ECG norms, Durrer's timing and the PTB MCG maps (section 4), not a branching network. Remaining deviations: the precordial R/S transition is at V5 instead of V3–V4, LBBB shows a small r in V1, and the transverse myocardial velocity sits at the lower bound of the search (0.18 mm/ms). Ventricular amplitudes rely on the effective factor \(K_{\text{vent}}\).</li>
 <li>Few anatomies: 4 atria and up to 20 + 24 four-chamber meshes in the data, 1 whole heart in this viewer. Real between-subject variability (for example T-wave and P-wave polarity) is wider than in the simulations.</li>
 <li>Research visualisation only; not for clinical use.</li>
 </ul>
-<p class="note">Source code: <code>cardiomag/sim/eikonal.py</code>, <code>sim/scenarios.py</code>, <code>sim/whole_heart.py</code>, <code>physics/leadfield.py</code>, <code>physics/sensors.py</code>, <code>data/acquisition.py</code>, <code>inverse/</code> in <a href="https://github.com/npiro/cardiomag" target="_blank" rel="noopener">github.com/npiro/cardiomag</a>. Equations are typeset with MathJax (loaded when this tab opens; needs a network connection).</p>
+<p class="note">Source code: <code>cardiomag/sim/fim.py</code>, <code>sim/eikonal.py</code>, <code>sim/scenarios.py</code>, <code>sim/whole_heart.py</code>, <code>physics/leadfield.py</code>, <code>physics/sensors.py</code>, <code>data/acquisition.py</code>, <code>inverse/</code> in <a href="https://github.com/npiro/cardiomag" target="_blank" rel="noopener">github.com/npiro/cardiomag</a>. Equations are typeset with MathJax (loaded when this tab opens; needs a network connection).</p>
 </article>
 
 <script>
@@ -873,18 +905,18 @@ function computeB(src) {
   computeECG(src);
 }
 
-// ---------------------------------------------------------------- 12-lead ECG (half-space torso, see physics/ecg.py)
+// ---------------------------------------------------------------- 12-lead ECG (pseudo-ECG, infinite medium, see physics/ecg.py)
 const ECG_GRID = [["I", "aVR", "V1", "V4"], ["II", "aVL", "V2", "V5"], ["III", "aVF", "V3", "V6"]];
 function ecgElectrodes(src) {
   const E = DATA.ecg.electrodes, out = {};
-  for (const [k, [x, y]] of Object.entries(E)) out[k] = [x, y, skinZ(src, x, y)];
+  for (const [k, [x, y, depth]] of Object.entries(E)) out[k] = [x, y, skinZ(src, x, y) - (depth || 0)];
   return out;
 }
 function computeECG(src) {
   if (!DATA.ecg || src.kind !== "sim") { st.ecg = null; return; }
   if (src.ecg) { st.ecg = src.ecg; return; }
   const V = src.s.n_vox, vox = src.vox, m = src.m, T = src.T, sc = src.s.m_scale / 32767;   // A m
-  const k = 2 / (4 * Math.PI * DATA.ecg.sigma) * 1e3, el = ecgElectrodes(src), phi = {};
+  const k = 1 / (4 * Math.PI * DATA.ecg.sigma) * 1e3, el = ecgElectrodes(src), phi = {};   // infinite medium, mV
   for (const [name, [ex, ey, ez]] of Object.entries(el)) {
     const G = new Float64Array(V * 3);
     for (let v = 0; v < V; v++) {
@@ -1396,7 +1428,7 @@ const magColor = x => `rgb(${magRGB(x).join(",")})`;
 // Smoothing kernel over the surface: Gaussian weights (sigma SM_SIGMA mm, cut at SM_CUT mm) times triangle area,
 // only between triangles facing the same way (normals within 60 deg), so the cavity wall a few mm under the
 // outer wall never mixes in. Per-triangle gradients carry ~1 ms activation-time jitter between neighbouring
-// vertices (edge-graph eikonal, nearest-node sampling), i.e. 10-20 deg of direction noise; this averages it out.
+// vertices (eikonal discretisation, nearest-node sampling), i.e. 10-20 deg of direction noise; this averages it out.
 const SM_SIGMA = 3, SM_CUT = 7, ARROW_SPACING = 6;
 function surfaceKernel(S) {
   if (S.kern) return S.kern;

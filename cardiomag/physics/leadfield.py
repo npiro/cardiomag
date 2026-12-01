@@ -25,11 +25,13 @@ import scipy.sparse as sp
 MU0_4PI = 1e-7
 SIGMA_IL_PHYS = 0.174   # S/m (openCARP default g_il)
 K_CAL = 0.33            # effective amplitude calibration (see module docstring)
-# Ventricular amplitude factor (relative to K_CAL): the simplified fast endocardial layer activates the
-# ventricles too synchronously (opposite walls cancel), giving a QRS/P ratio of ~2.7 against 15.6 measured
-# (median of PTB + 7 Kiel recordings, a model-free ratio). Effective factor so the ratio matches; with it
-# the simulated PTB-layout QRS is ~47 pT vs 48 pT measured.
-K_VENT = 5.9
+# Ventricular amplitude factor (relative to K_CAL). Without it the simulated QRS/P field ratio is far below the
+# measured 15.6 (median of PTB + 7 Kiel recordings, a model-free ratio). It was 5.9 for the original
+# conduction model (fast whole-endocardium layer); with the calibrated Purkinje model (cardiomag.sim.purkinje,
+# 2026-11) the QRS/P ratio drops by a further factor 1.24 on healthy hearts 01-12, so K_VENT = 5.9 x 1.24.
+# Dipole cancellation from synchronous activation is therefore not the cause; candidates are the atrial
+# amplitude (K_CAL from four atrial models), the template action potential and the flat-chest volume conductor.
+K_VENT = 7.3
 
 
 def element_geometry(points, tets):

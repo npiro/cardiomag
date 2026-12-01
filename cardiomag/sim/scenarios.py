@@ -10,12 +10,13 @@ We model each connection as (LA nodes, RA entry nodes, delay) with delays taken 
   ia_block    : interatrial block - Bachmann's bundle connections removed (LA via CS/PC only)
   ectopic     : ectopic focus in the LA or RA (>= 25 mm from the SAN) instead of the sinus node
 
-VENTRICLES (Strocchi healthy / heart failure). Myocardium v_l 0.5, v_t 0.2 mm/ms; a thin fast endocardial
-layer (UVC transmural <= 0.05) conducting at 1.0-1.5 mm/ms stands in for the Purkinje system, triggered
-at the LV and RV mid-septum (normal QRS ~80-100 ms).
-  normal      : LV + RV septal roots, both fast layers
-  lbbb        : left bundle branch block - LV root and LV fast layer removed
-  rbbb        : right bundle branch block - RV root and RV fast layer removed
+VENTRICLES (Strocchi healthy / heart failure). Conduction system: the calibrated rule-based Purkinje model
+of cardiomag.sim.purkinje (default; Durrer breakthrough sites, fast endocardial layer up to near the base,
+myocardium v_l 0.5, v_t 0.2 mm/ms x vl_scale / vt_scale). conduction="endo_layer" keeps the original model
+(whole endocardium fast at 1.0-1.5 mm/ms from two mid-septal roots).
+  normal      : LV + RV sites, both fast layers
+  lbbb        : left bundle branch block - LV sites and LV fast layer removed
+  rbbb        : right bundle branch block - RV site and RV fast layer removed
   scar        : non-conducting, non-current-generating LV region (r 15-25 mm)
   (heart-failure anatomies are simulated with normal or LBBB conduction; anatomy group is a label)
 """
@@ -28,6 +29,7 @@ from scipy.spatial import cKDTree
 
 from ..io.hearts import HeartMesh
 from .eikonal import make_solver
+from .purkinje import PurkinjeMixin
 
 ATRIAL_CLASSES = ["healthy", "slow_patch", "ia_block", "ectopic"]
 VENTRICULAR_CLASSES = ["normal", "lbbb", "rbbb", "scar"]
@@ -152,10 +154,11 @@ class AtrialSimulator:
 
 
 # =========================================================================================== ventricles
-class VentricularSimulator:
-    def __init__(self, h: HeartMesh, eikonal=None):
+class VentricularSimulator(PurkinjeMixin):
+    def __init__(self, h: HeartMesh, conduction="purkinje", eikonal=None, **params):
         assert h.kind == "ventricles"
         self.h = h
+        self.conduction, self.cparams = conduction, params
         self.g = make_solver(h.points, h.tets, h.fibres, eikonal)      # "graph" | "fim" (eikonal.make_solver)
         nf = h.node_fields
         lv_nodes = np.unique(h.tets[h.region == 0])
@@ -179,6 +182,11 @@ class VentricularSimulator:
         self.rv_root = rv_endo[mid_rv & (d_rv < np.percentile(d_rv[mid_rv], 15))]
         self.lv_nodes = lv_nodes
         self.vl0, self.vt0 = _elem_cv(h)
+        self.rho = np.where(valid, rho, np.nan)
+        self.vent = np.ones(h.n_nodes, bool)
+        self._ventricle_masks()
+        if conduction == "purkinje":
+            self._purkinje_setup()
 
     def sample(self, label: str, rng: np.random.Generator) -> Activation:
         h = self.h
@@ -208,6 +216,11 @@ class VentricularSimulator:
             params.update(centre_m=c.tolist(), radius_m=r, n_nodes=int(blocked.sum()))
         else:
             raise ValueError(label)
+        if self.conduction == "purkinje":
+            sides = {"lbbb": "rv", "rbbb": "lv"}.get(label, "both")
+            stim, fast, v_fast, vl, vt = self._purkinje_activation(rng, 0.0, sides, vl, vt,
+                                                                   np.ones(h.tets.shape[0], bool))
+            params.update(v_fast=v_fast)
         at = self.g.solve(vl, vt, stim, blocked_nodes=blocked, fast_nodes=fast, v_fast=v_fast)
         at = at - np.nanmin(at[np.isfinite(at)])
         return Activation(at_ms=at, sigma_scale=sigma_scale, label=label, params=params)

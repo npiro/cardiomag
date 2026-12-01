@@ -17,8 +17,8 @@ from cardiomag.physics import leadfield as lf  # noqa: E402
 from cardiomag.physics.sensors import ptb49_layout, kiel36_layout  # noqa: E402
 from cardiomag.io.mcg import load_ptb, load_kiel  # noqa: E402
 
-GRIDS = {"ptb49": ([-120, -60, 0, 60, 120], [-80, -40, 0]),
-         "kiel36": ([-40, 0, 40, 80, 120], [-20, 10, 40, 70, 100])}
+GRIDS = {"ptb49": ([-120, -90, -60, -30, 0, 30, 60], [-100, -80, -60, -40, -20, 0, 20]),
+         "kiel36": ([-40, -20, 0, 20, 40, 60, 80, 100, 120], [-20, 0, 20, 40, 60, 80, 100])}
 
 
 def peak_maps(r):
@@ -36,9 +36,10 @@ def main():
     ap.add_argument("--hearts", nargs="*", default=["01"])
     ap.add_argument("--cx", nargs="*", type=float); ap.add_argument("--cy", nargs="*", type=float)
     ap.add_argument("--no-flips", action="store_true")
+    ap.add_argument("--polarity", type=float, default=1.0, help="-1: test the measured data with the opposite sign")
     a = ap.parse_args()
     recs = [load_ptb()] if a.preset == "ptb49" else [load_kiel(s) for s in range(1, 8)]
-    refs = [peak_maps(r) for r in recs]
+    refs = [tuple(a.polarity * m for m in peak_maps(r)) for r in recs]
     lay, _ = ptb49_layout() if a.preset == "ptb49" else kiel36_layout()
     cxs, cys = a.cx or GRIDS[a.preset][0], a.cy or GRIDS[a.preset][1]
     flips = [(1, 1)] if a.no_flips else list(itertools.product((1, -1), (1, -1)))
@@ -47,12 +48,18 @@ def main():
         h = wh.load_whole_heart("healthy", cid); sim = wh.WholeHeartSimulator(h)
         act = sim.sample("normal", np.random.default_rng(5)); tm = np.arange(-150, 800, 2.0); pr = act.params["pr_ms"]
         av = act.at_ms[sim.vent]; qd = np.percentile(av, 98) - av.min()
-        sig = lf.conductivity_tensors(h.fibres, h.region, h.region_names, h.cv)
+        # voxel-lumped dipoles (10 mm, < 3 % field error) once per heart; any placement is then a small matmul
+        from cardiomag.inverse.grid import SourceGrid, gain, lumping
+        M, mask, _ = lumping(SourceGrid(), h.points, h.tets, lf.sigma_for(h, scale=act.sigma_scale))
+        keep = np.flatnonzero(np.repeat(mask, 3)); cen = SourceGrid().centres()[mask]
+        X = np.concatenate([(M[keep] @ (wh.vm_full(act.at_ms, act.rt_ms, tm[i:i + 50]) * 1e-3).T).T
+                            for i in range(0, tm.size, 50)])
+        standoff = 0.045 if a.preset == "ptb49" else 0.020
         for (sx, sy), cx, cy in itertools.product(flips, cxs, cys):
             xy = (lay * np.array([sx, sy]) + np.array([cx, cy])) * 1e-3
-            z = np.max(h.skin_fn(xy[:, 0], xy[:, 1])) + 0.045
+            z = np.max(h.skin_fn(xy[:, 0], xy[:, 1])) + standoff
             pos = np.column_stack([xy, np.full(len(xy), z)]); nrm = np.tile([0, 0, 1.0], (len(xy), 1))
-            W = lf.node_leadfield(h.points, h.tets, sig, pos, nrm); Bs = wh.field_series(W, act.at_ms, act.rt_ms, tm)
+            Bs = (X @ gain(cen, pos, nrm).T).T
             rr = np.sqrt((Bs ** 2).mean(0)); q = (tm >= pr) & (tm <= pr + qd); T = tm > pr + qd + 60; P = tm < pr
             sm = [Bs[:, np.flatnonzero(m)[np.argmax(rr[m])]] for m in (q, T, P)]
             c = np.array([[np.corrcoef(ref[k], sm[k])[0, 1] for k in range(3)] for ref in refs])  # (subjects, 3)
@@ -67,8 +74,9 @@ def main():
     summ = sorted([dict(sx=k[0], sy=k[1], cx=k[2], cy=k[3], **{m: float(np.mean([d[m] for d in v])) for m in ("R", "T", "P", "score")})
                    for k, v in agg.items()], key=lambda d: -d["score"])
     Path("runs/gap").mkdir(parents=True, exist_ok=True)
-    json.dump(dict(preset=a.preset, hearts=a.hearts, ranking=summ, all=out),
-              open(f"runs/gap/{a.preset}_registration.json", "w"), indent=1)
+    tag = "" if a.polarity > 0 else "_negpol"
+    json.dump(dict(preset=a.preset, hearts=a.hearts, polarity=a.polarity, ranking=summ, all=out),
+              open(f"runs/gap/{a.preset}_registration{tag}.json", "w"), indent=1)
     print("BEST:"); [print(" ", d) for d in summ[:6]]
 
 

@@ -6,12 +6,13 @@ Cardiac magnetic-field modelling and anomaly detection:
 
 - **Physics**: primary cardiac current `J = −σᵢ∇Vₘ` on tetrahedral heart meshes and the magnetic field at
   any sensor array (exact element-wise Biot–Savart, assembled as a linear map `B = W·Vₘ`).
-- **Simulated hearts**: an anisotropic eikonal solver (validated to ~1 ms against reference simulations)
-  generating healthy and abnormal activation on real anatomies: four atrial patient models and the
-  Strocchi healthy / heart-failure ventricle cohorts. The default solver is shortest paths on the mesh
-  edges. An optional tetrahedral solver (`CARDIOMAG_EIKONAL=fim`, or `eikonal="fim"` on a simulator) has
-  no zig-zag error and matches the atrial references to 0.01-0.23 ms. It takes about 3x longer per beat
-  and compiles a small C kernel on first use. `scripts/validate_eikonal.py` compares the two solvers.
+- **Simulated hearts**: an anisotropic eikonal solver on the tetrahedra (exact local updates; matches the
+  reference atrial simulations to 0.01-0.23 ms) generating healthy and abnormal activation on real
+  anatomies: four atrial patient models and the Strocchi healthy / heart-failure ventricle cohorts. It
+  compiles a small C kernel on first use (about 12 s per whole-heart beat). The earlier solver, shortest
+  paths on the mesh edges, is ~3x faster but ~20 % slow in strongly anisotropic ventricular muscle; it
+  remains available with `CARDIOMAG_EIKONAL=graph` (or `eikonal="graph"` on a simulator).
+  `scripts/validate_eikonal.py` compares the two solvers.
 - **Measured data**: PTB 49-channel SQUID and Kiel 36-position OPM recordings (healthy volunteers).
 - **Viewer**: a single self-contained HTML file showing currents, simulated and measured fields, with a
   movable virtual sensor array whose signals you can export.
@@ -56,7 +57,7 @@ download step). Parsed meshes are cached in `.cache/`.
 | atria | `slow_patch` | fibrotic patch (r 10–20 mm) with conduction velocity × 0.2–0.4 |
 | atria | `ia_block` | interatrial block: Bachmann's bundle connections removed |
 | atria | `ectopic` | ectopic focus in the LA or RA instead of the sinus node |
-| ventricles | `normal` | LV + RV septal activation with a fast endocardial (Purkinje-like) layer |
+| ventricles | `normal` | calibrated rule-based Purkinje system: Durrer LV breakthrough sites + RV site, fast endocardial layer to near the base |
 | ventricles | `lbbb` / `rbbb` | left / right bundle branch block |
 | ventricles | `scar` | non-conducting, non-current-generating LV region (r 15–25 mm) |
 | ventricles | heart-failure anatomy | Strocchi HF meshes with normal or LBBB conduction (anomalous by anatomy) |
@@ -72,8 +73,12 @@ Physics and calibration notes:
 - **Field component.** Every component is exact for a flat (half-space) chest, volume currents
   included (`leadfield.dipole_kernel`); currents pointing straight out of the chest are silent.
 - **Ventricles.** The Strocchi meshes have no torso, so the chest is a flat half-space 2 cm in front of
-  the heart, in a canonical anatomical orientation with ±6° jitter. Complete RBBB produces long
-  activation times (≈160–210 ms) because no right-sided conduction remains.
+  the heart, in a canonical anatomical orientation with ±6° jitter. The conduction system
+  (`cardiomag/sim/purkinje.py`) was calibrated automatically against 12-lead ECG norms, Durrer's
+  activation timing and the measured PTB maps (`sim/calibrate_conduction.py`, checked with
+  `sim/conduction_check.py`; recalibrated on the tetrahedral solver in 2026-12): on 20 healthy hearts the
+  normal QRS (median 67 ms) is in range in 18, the QRS axis and the upright T wave in all, V1 rS in 19 and
+  V6 R-dominant in all; the precordial transition is late (V5). LBBB / RBBB QRS is ≈140 / ≈132 ms.
 - **Repolarisation.** It is not modelled. Windows are 170 ms (P-wave) and 210 ms (QRS) from onset.
 
 ## Publishing the viewer
@@ -177,19 +182,20 @@ needed for the export.
 
 ## 12-lead ECG
 
-`cardiomag.physics.ecg` turns the same current dipoles into a standard 12-lead ECG: potentials on the chest
-of a homogeneous half-space torso (sigma 0.2 S/m), V1-V6 at their anatomical positions, limb electrodes at
-the Mason-Likar torso positions, V1-V6 against Wilson's central terminal. The viewer shows it for every
-simulated source.
+`cardiomag.physics.ecg` turns the same current dipoles into a standard 12-lead pseudo-ECG: potentials
+in a homogeneous medium (sigma 0.2 S/m) at 3D torso positions (V1-V4 on the chest, V5/V6 on the
+anterior / mid-axillary lines, limb electrodes at the shoulders and left hip), V1-V6 against Wilson's
+central terminal. The viewer shows it for every simulated source. A single dipole's frontal axis is
+recovered within ~17 deg (tests/test_ecg.py).
 
 ```python
 from cardiomag.physics import ecg
 L = ecg.ecg12(m, centres, heart.skin_fn)      # m (T, V, 3) dipoles in A m -> {"I": ..., "V6": ...} in mV
 ```
 
-Known bias: the simplified ventricular conduction system gives a right-superior-posterior QRS axis (about
-+-170 deg in the frontal plane) and a superior T wave, so normal beats do not look like normal ECGs; P waves
-and QRS durations are plausible. Details in the viewer's Model & methods tab (section 14).
+With the calibrated conduction system the normal ECG has a physiological axis, an upright T wave and
+the normal V1/V6 pattern; the remaining deviations are listed in the viewer's Model & methods tab
+(sections 4 and 14).
 
 ## Remote GPUs
 

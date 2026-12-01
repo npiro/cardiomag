@@ -9,9 +9,11 @@ biatrial models (see tests / scripts/validate_eikonal.py).
 Stimuli are (node indices, onset ms) pairs, implemented with a virtual source node.
 Blocked tissue: nodes with `blocked=True` are removed (never activate, AT = inf).
 
-`make_solver` picks the solver: "graph" (this module, default) or "fim" (cardiomag.sim.fim: exact
-tetrahedral updates, no zig-zag error, no correction factor). The default can be switched for every
-simulator, CLI and worker process with the environment variable CARDIOMAG_EIKONAL=fim.
+`make_solver` picks the solver: "fim" (default; cardiomag.sim.fim: exact tetrahedral updates, no zig-zag
+error, no correction factor) or "graph" (this module). The graph's error grows with anisotropy: with the
+ventricular velocities it is ~20 % slow over long paths even after GRAPH_FACTOR, which was fitted on the
+less anisotropic atria. The solver can be switched for every simulator, CLI and worker process with the
+environment variable CARDIOMAG_EIKONAL=graph (the Purkinje calibration in cardiomag.sim.purkinje assumes "fim").
 """
 from __future__ import annotations
 
@@ -28,8 +30,8 @@ EIKONAL_METHODS = ("graph", "fim")
 
 
 def eikonal_method(method=None):
-    """Resolve the solver name: explicit argument, else $CARDIOMAG_EIKONAL, else "graph"."""
-    m = (method or os.environ.get("CARDIOMAG_EIKONAL") or "graph").lower()
+    """Resolve the solver name: explicit argument, else $CARDIOMAG_EIKONAL, else "fim"."""
+    m = (method or os.environ.get("CARDIOMAG_EIKONAL") or "fim").lower()
     if m not in EIKONAL_METHODS:
         raise ValueError(f"unknown eikonal method {m!r}; choose from {EIKONAL_METHODS}")
     return m

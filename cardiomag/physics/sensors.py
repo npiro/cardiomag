@@ -30,10 +30,15 @@ def ptb49_layout():
         for m in mods:
             mx, my = _PTB_MODULES[m]
             ox, oy = _PTB_Z[sq]
-            xy.append((mx + ox, -(my + oy)))          # PTB y points to the feet -> superior = -y
+            xy.append((mx + ox, my + oy))
             names.append(f"{sq}{m}")
-    xy = np.array(xy)
-    return xy - np.array([0.0, 116.0]), names           # centre of the module grid (y_PTB = -116)
+    xy = np.array(xy) - np.array([0.0, -116.0])          # centre of the module grid (y_PTB = -116)
+    # Vertical orientation: the paper does not state it. Registering whole-heart simulations with the
+    # calibrated conduction model against the measured maps (scripts/register_array.py, hearts 01-04) fits
+    # far better with PTB y pointing towards the head (R 0.42 / T 0.79 / P 0.78 at (-60, -20) mm) than
+    # towards the feet (best R 0.23 / T 0.34 / P 0.72); the P wave, whose atrial model did not change,
+    # decides it (0.78 vs <= 0.53 at the old placement). Until 2026-11 superior was taken as -y_PTB.
+    return xy, names
 
 
 def kiel36_layout():
@@ -100,7 +105,9 @@ class SensorArray:
 
 def default_centre_mm(kind: str, preset: str):
     """Nominal array centre relative to the heart (tissue) centroid, (left, superior) in mm.
-    ptb49 : atria - sternum at the V1/V2 (4th intercostal) level (where the atrial K_CAL was calibrated);
+    ptb49 : atria - sternum at the V1/V2 (4th intercostal) level (where the atrial K_CAL was calibrated;
+            with the mirrored PTB layout, 2026-11, the four biatrial models' P-peak maps correlate +0.77..+0.82
+            with the measured one, against +0.07..+0.27 before, at unchanged amplitude);
             ventricles / whole heart - registered against the measured PTB R/T/P maps on whole-heart
             simulations (scripts/register_array.py: centre (-120, -80) mm, map correlations R 0.71,
             T 0.77, P 0.53 vs 0.11 / 0.21 / -0.27 at the anatomical guess (-30, 0))
@@ -110,11 +117,14 @@ def default_centre_mm(kind: str, preset: str):
             scripts/register_array.py --preset kiel36 (axis flips x centre grid): best unflipped at
             (40, 40), mean corr R 0.69 / T 0.45 / P 0.32; the residual is between-subject (one subject
             with an inverted T map, two with inverted P maps), not placement.
+    Re-registered 2026-11 with the calibrated Purkinje conduction model (scripts/register_array.py, hearts
+    01-04, voxel-lumped fields): kiel36 best unflipped at ~(120, 80) mm for every heart (R 0.51, T 0.44,
+    P 0.18; the polarity-flipped data fit worse), so the old (40, 50) reflected the old model's QRS direction.
     grid  : over the heart"""
     table = {("atria", "ptb49"): (5.0, -76.0), ("atria", "kiel36"): (95.0, 30.0), ("atria", "grid"): (0.0, -20.0),
-             ("ventricles", "ptb49"): (-120.0, -80.0), ("ventricles", "kiel36"): (40.0, 50.0),
+             ("ventricles", "ptb49"): (-60.0, -20.0), ("ventricles", "kiel36"): (120.0, 80.0),
              ("ventricles", "grid"): (20.0, -10.0),
-             ("whole", "ptb49"): (-120.0, -80.0), ("whole", "kiel36"): (40.0, 50.0), ("whole", "grid"): (0.0, 0.0)}
+             ("whole", "ptb49"): (-60.0, -20.0), ("whole", "kiel36"): (120.0, 80.0), ("whole", "grid"): (0.0, 0.0)}
     return table[(kind, preset)]
 
 

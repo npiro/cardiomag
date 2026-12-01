@@ -129,10 +129,12 @@ def test_fim_anisotropy_block_and_backends():
 def test_make_solver_switch(monkeypatch):
     pts, tets = _cube_mesh(2, L=0.004)
     fib = np.tile([1.0, 0, 0], (tets.shape[0], 1))
+    monkeypatch.delenv("CARDIOMAG_EIKONAL", raising=False)
+    assert make_solver(pts, tets, fib).method == "fim"
+    assert make_solver(pts, tets, fib, "graph").method == "graph"
+    monkeypatch.setenv("CARDIOMAG_EIKONAL", "graph")
     assert make_solver(pts, tets, fib).method == "graph"
     assert make_solver(pts, tets, fib, "fim").method == "fim"
-    monkeypatch.setenv("CARDIOMAG_EIKONAL", "fim")
-    assert make_solver(pts, tets, fib).method == "fim"
 
 
 def test_vm_template():
