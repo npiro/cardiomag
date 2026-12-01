@@ -15,7 +15,9 @@ Cardiac magnetic-field modelling and anomaly detection:
   `scripts/validate_eikonal.py` compares the two solvers.
 - **Measured data**: PTB 49-channel SQUID and Kiel 36-position OPM recordings (healthy volunteers).
 - **Viewer**: a single self-contained HTML file showing currents, simulated and measured fields, with a
-  movable virtual sensor array whose signals you can export.
+  movable virtual sensor array whose signals you can export. Anomalies are pinned where they are (3D heart,
+  field map, reconstructed currents), and any abnormal beat can be shown side by side with its healthy
+  counterpart.
 - **ML**: dataset generation, PyTorch datasets, pluggable models, a trainer that runs on CUDA, MPS or CPU,
   and recipes for remote GPUs.
 
@@ -140,6 +142,7 @@ cardiomag-inverse-bench --data data/inverse/whole_grid64 --out runs/inverse/benc
 cardiomag-inverse-bench --out runs/inverse/bench --figures-only                    # redraw tables/figures
 cardiomag-inverse-arrays --bench runs/inverse/bench --out runs/inverse/arrays    # array-agnostic nets + array sweep
 cardiomag-inverse-export --bench runs/inverse/bench --out viewer/inv                # reconstructions for the viewer
+cardiomag-inverse-export --anomaly-only --out viewer/inv                            # only (re)write the anomaly pins
 python -m cardiomag.inverse.onnx_export --bench runs/inverse/bench --out viewer/inv/nets   # nets for the browser
 ```
 
@@ -179,6 +182,23 @@ physics-informed networks run as ONNX graphs (ONNX Runtime Web, WebGPU or WebAss
 `unrolled_ra` are the same networks trained on random arrays (4-12 x 4-12 sensors, 10-40 mm pitch,
 5-40 mm standoff), which is what makes them usable on other arrays; `onnx` and `onnxruntime` are only
 needed for the export.
+
+## Where the anomaly is: pins and side-by-side comparison
+
+Each simulated beat carries its anomaly's ground truth from the simulator (`cardiomag/sim/anomaly.py`): the
+scar or slow-conduction sphere, the ectopic focus, the Bachmann's bundle sites (interatrial block), the
+bundle-branch breakthrough that a block removes, the AV node (AV block), or the whole ventricles (long QT),
+with the time window in which it acts. The viewer pins it on the 3D heart (voltage and current views), on the
+field map (projected onto the sensor plane, with its depth), and on the true and reconstructed currents of
+the Inverse tab, and shades the window on the charts. **side by side with** (header) shows another beat of the
+same kind, by default the healthy beat of the same anatomy, next to the selected one with one camera and one
+colour scale; the field map can also show the difference between the two, and the sensor that changes most
+is ringed. In the Inverse tab, **compare with the normal beat** adds the same heart's normal beat (true and
+reconstructed) underneath.
+
+Inverse datasets made before the descriptors were stored get them with `--anomaly-only`, which replays the
+simulator's random draws (they do not depend on the eikonal solution) and checks the result against the stored
+activation times (scar voxels never activate; the ectopic focus is the earliest atrial voxel).
 
 ## 12-lead ECG
 

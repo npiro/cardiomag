@@ -9,6 +9,7 @@ Per heart (whole-heart model, healthy cohort) and per scenario class, `beats` ra
     J  (T, 3Km) nA m  ground truth: element current dipoles summed per source voxel (mask voxels only)
     vat (K,)   ms     mean activation time of the voxel's nodes (for activation-mapping metrics)
     phase      ms     P onset, QRS onset (His), QRS end (last ventricular AT), T end (last RT)
+    anomaly    JSON   where the beat's anomaly is (cardiomag.sim.anomaly.describe; "null" for normal beats)
 Noise is not baked in. Output: one <cid>.npz per heart + dataset.json.
 """
 from __future__ import annotations
@@ -25,6 +26,7 @@ import numpy as np
 from ..physics import leadfield as lf
 from ..physics.sensors import SensorArray
 from ..sim import whole_heart as wh
+from ..sim.anomaly import describe
 from .grid import SourceGrid, lumping
 
 ARRAY = dict(preset="grid", nx=8, ny=8, spacing_mm=25.0, centre_mm=(-20.0, 15.0), standoff_mm=10.0)
@@ -58,7 +60,7 @@ def simulate_heart(job):
     M = M[keep]
     nvox = grid.index(h.points)
     vent = sim.vent
-    Bs, Js, VAT, PH, LAB = [], [], [], [], []
+    Bs, Js, VAT, PH, LAB, AN = [], [], [], [], [], []
     for lab in classes:
         for _ in range(beats):
             act = sim.sample(lab, rng)
@@ -86,9 +88,10 @@ def simulate_heart(job):
             Js.append((J * 1e9).astype(np.float32))
             VAT.append(vat.astype(np.float32))
             LAB.append(lab)
+            AN.append(json.dumps(describe(sim, act)))
     np.savez_compressed(out / f"{cid}.npz", B=np.stack(Bs), J=np.stack(Js), vat=np.stack(VAT),
                         phase=np.array(PH, np.float32), label=np.array(LAB), mask=mask, region=reg,
-                        sensors=pos, normals=nrm, t_ms=T_MS)
+                        sensors=pos, normals=nrm, t_ms=T_MS, anomaly=np.array(AN))
     return cid, len(LAB), int(mask.sum()), time.time() - t0
 
 
@@ -110,7 +113,7 @@ def main(argv=None):
         for cid, n, km, s in ex.map(simulate_heart, jobs):
             print(f"  heart {cid}: {n} beats, {km} source voxels, {s:.0f}s", flush=True)
     json.dump(dict(grid=SourceGrid().to_dict(), array=ARRAY, t_ms=T_MS.tolist(), hearts=hearts, classes=classes,
-                   beats_per_class=a.beats, units=dict(B="pT", J="nA m", vat="ms"),
+                   beats_per_class=a.beats, seed=a.seed, units=dict(B="pT", J="nA m", vat="ms"),
                    created=time.strftime("%Y-%m-%d %H:%M")), open(out / "dataset.json", "w"), indent=2)
 
 

@@ -9,6 +9,11 @@ results.csv apply exactly. Writes:
   <cid>_<label>.bin      gzip of concatenated arrays (layout in index.json): noisy B (float32, T x S),
                          per-frame current scales (float32, T) and int8 currents (T x 3Km) for the truth
                          and each method, per-frame errors (float32, T) for each method.
+Each beat in index.json carries `anomaly`, where the anomaly is (cardiomag.sim.anomaly), for the viewer's pins.
+
+    cardiomag-inverse-export --anomaly-only [--data ... --out viewer/inv]
+
+adds only the anomaly descriptors to an existing index.json (no reconstructions are recomputed).
 """
 from __future__ import annotations
 
@@ -48,6 +53,105 @@ def _frame_err(X, J):
     return rel.astype(np.float32), cc.astype(np.float32)
 
 
+def _replay(cid, classes, beats, seed, phases):
+    """Anomaly descriptors for a dataset written before simulate.py stored them. The simulator's random draws
+    do not depend on the eikonal solution, so replaying sample() with a no-op solver reproduces every beat's
+    parameters (scar centre and radius, ectopic focus, AV delay, APD) exactly; see _check for the test."""
+    from unittest import mock
+
+    from ..sim import whole_heart as wh
+    from ..sim.anomaly import describe
+
+    class _NoSolve:
+        def __init__(self, n):
+            self.n = n
+
+        def solve(self, *a, **k):
+            return np.zeros(self.n)
+
+    h = wh.load_whole_heart("healthy", cid)
+    with mock.patch.object(wh, "make_solver", lambda pts, *a, **k: _NoSolve(len(pts))):
+        sim = wh.WholeHeartSimulator(h)
+    rng = np.random.default_rng(seed + 1000 * int(cid))           # simulate.main: job seed = seed + 1000 * heart
+    out, i = [], 0
+    for lab in classes:
+        for _ in range(beats):
+            act = sim.sample(lab, rng)
+            out.append(describe(sim, act, phase=phases[i]))
+            i += 1
+    return out
+
+
+def _phase_dict(d, b, c_region):
+    """Beat windows from the stored phase (P onset, QRS onset, QRS end, T end) + P end from the voxel ATs
+    (90th percentile of the atrial voxels: voxels on the AV ring also hold late ventricular nodes)."""
+    ph = [float(x) for x in d["phase"][b]]
+    vat = d["vat"][b][d["mask"]]
+    atr = np.isin(c_region, [2, 3]) & np.isfinite(vat)
+    p_end = float(np.percentile(vat[atr], 90)) if atr.any() else ph[1]
+    return dict(p_on=ph[0], p_end=min(p_end, ph[1]), qrs_on=ph[1], qrs_end=ph[2], t_end=ph[3])
+
+
+def _check(d, b, an, centres):
+    """Consistency of a replayed descriptor with the stored beat: scar voxels never activate (vat NaN where the
+    normal beat has a value), an ectopic focus is the earliest atrial voxel. Returns a note or ''."""
+    lab = an["label"] if an else ""
+    vat = d["vat"][b][d["mask"]]
+    if lab == "scar":
+        labels = [str(x) for x in d["label"]]
+        ref = d["vat"][labels.index("normal")][d["mask"]]
+        dead = np.flatnonzero(~np.isfinite(vat) & np.isfinite(ref))
+        if not dead.size:
+            return "no silent voxels"
+        dist = np.linalg.norm(centres[dead] - np.array(an["centre_mm"]), axis=1)
+        frac = float((dist <= an["radius_mm"] + 9).mean())
+        return f"{dead.size} silent voxels, {frac:.0%} inside r+9 mm" if frac < 0.9 else ""
+    if lab == "ectopic_atrial":
+        ok = np.isfinite(vat)
+        k = np.flatnonzero(ok)[np.argmin(vat[ok])]
+        dist = float(np.linalg.norm(centres[k] - np.array(an["centre_mm"])))
+        # 20 mm: a voxel's AT is the mean over its nodes, and a focus voxel can mix in late tissue (other atrium,
+        # AV ring); replays checked on the test hearts give 3-16 mm, against 18-85 mm for another beat's focus
+        return f"earliest voxel {dist:.0f} mm from the focus" if dist > 20 else ""
+    return ""
+
+
+def anomalies(data_dir, cid, d, centres, region):
+    """One descriptor (or None) per beat in the heart's npz: stored by simulate.py, else replayed (and checked)."""
+    if "anomaly" in d:
+        return [json.loads(str(s)) for s in d["anomaly"]]
+    meta = json.load(open(Path(data_dir) / "dataset.json"))
+    phases = [_phase_dict(d, b, region) for b in range(len(d["label"]))]
+    out = _replay(cid, meta["classes"], int(meta["beats_per_class"]), int(meta.get("seed", 0)), phases)
+    labels = [str(x) for x in d["label"]]
+    if [a["label"] if a else lab for a, lab in zip(out, labels)] != labels:
+        raise RuntimeError(f"heart {cid}: replayed classes do not match the dataset")
+    for b, an in enumerate(out):
+        note = _check(d, b, an, centres)
+        if note:
+            raise RuntimeError(f"heart {cid} beat {b} ({labels[b]}): replay does not match the data ({note})")
+    return out
+
+
+def annotate(data_dir, out_dir):
+    """Add `anomaly` to every beat of an existing index.json."""
+    from .grid import SourceGrid
+    out = Path(out_dir)
+    index = json.load(open(out / "index.json"))
+    grid = SourceGrid.from_dict(json.load(open(Path(data_dir) / "dataset.json"))["grid"])
+    for cid, H in index["hearts"].items():
+        d = dict(np.load(Path(data_dir) / f"{cid}.npz"))
+        c = grid.centres()[d["mask"]] * 1e3
+        an = anomalies(data_dir, cid, d, c, d["region"][d["mask"]])
+        for beat in H["beats"]:
+            beat["anomaly"] = an[beat["beat"]]
+            a = beat["anomaly"]
+            print(f"  heart {cid} {beat['label']:15s}", (a["kind"], a["centre_mm"], a["window"], a["window_ms"]) if a else "-",
+                  flush=True)
+    (out / "index.json").write_text(json.dumps(index))
+    print(f"[inverse-export] anomaly descriptors added to {out / 'index.json'}")
+
+
 def main(argv=None):
     from ..sim.whole_heart import load_whole_heart
     from ..viz.build_viewer import _b64, _surface_payload
@@ -60,7 +164,11 @@ def main(argv=None):
     ap.add_argument("--methods", default=",".join(METHODS))
     ap.add_argument("--modelfit", type=int, default=6)
     ap.add_argument("--device", default="auto")
+    ap.add_argument("--anomaly-only", action="store_true", help="only add anomaly descriptors to an existing index.json")
     a = ap.parse_args(argv)
+    if a.anomaly_only:
+        annotate(a.data, a.out)
+        return
     out, bench = Path(a.out), Path(a.bench)
     out.mkdir(parents=True, exist_ok=True)
     grid = SourceGrid.from_dict(json.load(open(Path(a.data) / "dataset.json"))["grid"])
@@ -110,6 +218,7 @@ def main(argv=None):
         surf = _surface_payload(*strocchi_full_surface(h.frame))
         beats = []
         labels = [str(x) for x in d["label"]]
+        anoms = anomalies(a.data, cid, d, c * 1e3, d["region"][mask])
         for lab in dict.fromkeys(labels):
             b = labels.index(lab)
             B, J = d["B"][b].astype(float), d["J"][b].astype(float)
@@ -148,7 +257,7 @@ def main(argv=None):
             nrm = np.linalg.norm(J.reshape(J.shape[0], -1, 3), axis=2).sum(1)
             beats.append(dict(label=lab, beat=b, file=fn, layout=layout, phase=[float(x) for x in d["phase"][b]],
                               sigma=float(sigma),
-                              energy=(nrm / nrm.max()).round(4).tolist(), posterior=post,
+                              energy=(nrm / nrm.max()).round(4).tolist(), posterior=post, anomaly=anoms[b],
                               metrics={m: res.get((cid, b, m), {}) for m in methods}))
             print(f"  heart {cid} {lab}: {(out / fn).stat().st_size / 1e6:.2f} MB", flush=True)
         index["hearts"][cid] = dict(surface=surf, vox=_b64((c * 1e3).astype(np.float32)), n_vox=int(c.shape[0]),

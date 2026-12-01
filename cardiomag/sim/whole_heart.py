@@ -231,6 +231,7 @@ class WholeHeartSimulator(PurkinjeMixin):
             f = rng.choice(pool)
             primary = [(np.flatnonzero(np.linalg.norm(h.points - h.points[f], axis=1) < 0.003), 0.0)]
             params["focus_side"] = "LA" if f in set(self.la_nodes[:1]) or np.isin(f, self.la_nodes) else "RA"
+            params["focus_m"] = h.points[f].tolist()
         elif label == "lbbb":
             fast &= ~self.lv
             v_roots = "rv"
@@ -240,8 +241,10 @@ class WholeHeartSimulator(PurkinjeMixin):
         elif label == "scar":
             ok = np.isfinite(self.z[self.lv_nodes]) & (self.z[self.lv_nodes] > 0.2) & (self.z[self.lv_nodes] < 0.85)
             c = h.points[rng.choice(self.lv_nodes[ok])]
-            blocked = (np.linalg.norm(h.points - c, axis=1) < rng.uniform(0.015, 0.025)) & self.lv
+            r = rng.uniform(0.015, 0.025)                 # same draw order as before: centre, then radius
+            blocked = (np.linalg.norm(h.points - c, axis=1) < r) & self.lv
             sigma_scale[blocked[h.tets].any(axis=1)] = 0.0
+            params.update(centre_m=c.tolist(), radius_m=float(r), n_nodes=int(blocked.sum()))
         elif label == "long_qt":
             apd_v0 += rng.uniform(70, 120)
             params["apd_v"] = apd_v0

@@ -7,6 +7,8 @@ Embedded per simulated source (gzip + base64, decoded in the browser):
   - current dipole moments lumped into voxels (int16 + scale) -> the browser computes B for ANY
     sensor array the user places (Biot-Savart from the voxel dipoles, normal or tangential component),
   - chest surface (anterior skin height map) for placing the array.
+  - anomaly: where the anomaly is (cardiomag.sim.anomaly.describe; null for healthy beats), for the pins and the
+    side-by-side comparison with the healthy beat.
 Measured sources (PTB 49-ch SQUID, Kiel 36-pos OPM) carry their median beats on their layouts.
 """
 from __future__ import annotations
@@ -25,6 +27,7 @@ from ..io.mcg import load_kiel, load_ptb
 from ..physics import ecg as ECG
 from ..physics import leadfield as lf
 from ..physics.sensors import default_centre_mm, kiel36_layout, ptb49_layout
+from ..sim.anomaly import describe
 from ..sim.eikonal import vm_from_at
 from ..sim.scenarios import AtrialSimulator, VentricularSimulator
 from ..sim.whole_heart import WholeHeartSimulator, load_whole_heart, vm_full
@@ -144,13 +147,13 @@ def build(out: Path, quick=False, seed=0, artifact=False):
         surfaces[h.name] = _surface_payload(*surf_raw)
         ref = sim.reference()
         sources.append(dict(_source(h, ref.at_ms, ref.sigma_scale, "healthy", f"Atria {p} - healthy (reference)",
-                                    t_at, rng, surf=surf_raw), skin=h.name, surface=h.name))
+                                    t_at, rng, surf=surf_raw), skin=h.name, surface=h.name, anomaly=None))
         if p == "S1":
             for lab, title in (("slow_patch", "fibrotic slow-conduction patch"), ("ia_block", "interatrial block"),
                                ("ectopic", "ectopic focus")):
                 a = sim.sample(lab, rng)
                 sources.append(dict(_source(h, a.at_ms, a.sigma_scale, lab, f"Atria {p} - {title}", t_at, rng, surf=surf_raw),
-                                    skin=h.name, surface=h.name))
+                                    skin=h.name, surface=h.name, anomaly=describe(sim, a)))
         print(f"  atria {p} done", flush=True)
     vent = [("healthy", "01", ["normal", "lbbb", "rbbb", "scar"])]
     if not quick:
@@ -171,7 +174,8 @@ def build(out: Path, quick=False, seed=0, artifact=False):
             a = sim.sample(lab, rng)
             anat = "healthy anatomy" if coh == "healthy" else "heart-failure anatomy"
             sources.append(dict(_source(h, a.at_ms, a.sigma_scale, lab, f"Ventricles {cid} ({anat}) - {nice[lab]}",
-                                        t_v, rng, voxel=0.009, surf=surf_raw), skin=h.name, surface=skey))
+                                        t_v, rng, voxel=0.009, surf=surf_raw), skin=h.name, surface=skey,
+                                anomaly=describe(sim, a)))
         print(f"  ventricles {coh} {cid} done", flush=True)
 
     # whole beats (P - QRS - T) on four-chamber anatomies
@@ -197,7 +201,7 @@ def build(out: Path, quick=False, seed=0, artifact=False):
             a = sim.sample(lab, rng)
             sources.append(dict(_source(h, a.at_ms, a.sigma_scale, lab, f"Whole heart {cid} ({anat}) - {nice_w[lab]}",
                                         t_w, rng, voxel=0.009, disp_every=1, rt_ms=a.rt_ms, surf=surf_raw),
-                                skin=h.name, surface=skey))
+                                skin=h.name, surface=skey, anomaly=describe(sim, a)))
         print(f"  whole heart {coh} {cid} done", flush=True)
 
     measured = []
