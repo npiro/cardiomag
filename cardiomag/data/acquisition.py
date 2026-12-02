@@ -62,9 +62,12 @@ class Acquisition:
         pre_ms: 10              ms kept before the detected onset
         len_ms: 120             model window length
         snr: [8, 40]            simulated noise, signal RMS / noise RMS (measured data: none added)
+        noise: 15 | noise.csv   instead of snr: sensor noise in physical units, a manual level (fT/sqrt(Hz)) or a
+                                measured spectrum (cardiomag.physics.noise.NoiseModel spec; the dataset's
+                                own `noise` setting, when given, takes precedence)
     """
 
-    def __init__(self, t_ms, cfg):
+    def __init__(self, t_ms, cfg, noise=None):
         self.t = np.asarray(t_ms, float)
         self.dt = float(self.t[1] - self.t[0])
         self.fs = 1000.0 / self.dt
@@ -73,10 +76,14 @@ class Acquisition:
         self.pre = cfg.get("pre_ms", 10)
         self.n_out = int(round(cfg.get("len_ms", 120) / self.dt))
         self.snr = cfg.get("snr")
+        from ..physics.noise import NoiseModel
+        self.noise = noise or NoiseModel.parse(cfg.get("noise"))
         self.search_from = cfg.get("search_from_ms")
 
     def __call__(self, x, rng=None, simulated=True, jitter_ms=0.0):
-        if simulated and self.snr and rng is not None:
+        if simulated and rng is not None and self.noise is not None:
+            x = (x + self.noise.sample(x.shape, self.dt / 1000.0, rng)).astype(np.float32)
+        elif simulated and self.snr and rng is not None:
             x = snr_noise(x, rng, self.snr)
         x = lowpass(x, self.lp, self.fs)
         a = detect_onset(x, self.dt, self.frac, search_from_ms=self.search_from, t0_ms=self.t[0])

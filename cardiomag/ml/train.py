@@ -1,7 +1,10 @@
 """Train / evaluate models on generated MCG datasets.
 
-    cardiomag-train --config configs/train/atrial_cnn.yaml [--set optim.epochs=5 data.root=...]
-    cardiomag-eval  --run runs/atrial_cnn
+    cardiomag-train --config configs/train/atrial_cnn.yaml [--set optim.epochs=5 data.root=...] [--noise SPEC]
+    cardiomag-eval  --run runs/atrial_cnn [--noise SPEC [--tag NAME]]
+
+--noise sets data.noise (see below). On cardiomag-eval it re-tests a trained detector under that noise
+without retraining and writes results_<tag>.json / scores_<split>_<tag>.csv next to the originals.
 
 Config (YAML):
     run_name: atrial_cnn
@@ -12,7 +15,11 @@ Config (YAML):
       root: data/atrial_ptb49
       target: anomaly               # anomaly (binary) | label (scenario class)
       normalize: sample_rms
-      noise_fT_rtHz: 20             # sensor noise added on the fly
+      noise_fT_rtHz: 20             # sensor noise added on the fly (white + 30 % 1/f)
+      noise: my_opm_noise.csv       # or: sensor noise in physical units, cardiomag.physics.noise spec - a manual
+                                    # level (20 = 20 fT/sqrt(Hz)) or a measured spectrum ("x.csv", "x.csv@16" for
+                                    # 16 averaged beats, {csv: x.csv, column: median}); replaces noise_fT_rtHz
+                                    # and the acquisition model's SNR-matched noise; never added to real data
       augment: {amp_jitter: 0.1, time_shift: 3, channel_dropout: 0.05}
       split_hearts: {train: [...], val: [...], test: [...]}   # optional: re-split by heart id
     model: {name: cnn1d, kwargs: {width: 64}}      # or {target: "my_pkg.models:MyNet", kwargs: {...}}
@@ -27,8 +34,10 @@ Outputs: <out_dir>/<run_name>/{config.yaml, metrics.csv, best.pt, results.json, 
 from __future__ import annotations
 
 import argparse
+import copy
 import csv
 import json
+import re
 import time
 from pathlib import Path
 
@@ -73,7 +82,7 @@ def _datasets(cfg, task):
     dc = cfg["data"]
     common = dict(target=dc.get("target", "anomaly"), normalize=dc.get("normalize", "sample_rms"),
                   noise_fT_rtHz=dc.get("noise_fT_rtHz", 0.0), seed=cfg.get("seed", 0),
-                  acquisition=dc.get("acquisition"))
+                  acquisition=dc.get("acquisition"), noise=dc.get("noise"))
     healthy_only = task == "reconstruct"
     sh = dc.get("split_hearts") or {}
     ds = {"train": MCGDataset(dc["root"], "train", augment=dc.get("augment"), healthy_only=healthy_only,
@@ -200,10 +209,23 @@ def train(cfg):
     return evaluate(out)
 
 
-def evaluate(run_dir):
+def evaluate(run_dir, noise=None, tag=None):
+    """Scores on val / test / real. noise: optional NoiseModel spec replacing the training noise (re-test a
+    trained detector under, e.g., a measured sensor noise); its outputs get the suffix _<tag>."""
     run_dir = Path(run_dir)
     ck = torch.load(run_dir / "best.pt", map_location="cpu", weights_only=False)
     cfg = ck["config"]
+    sfx = ""
+    if noise is not None:
+        from ..physics.noise import NoiseModel
+        nm = NoiseModel.parse(noise)
+        cfg = copy.deepcopy(cfg)
+        cfg["data"]["noise"] = noise if nm is not None else 0
+        cfg["data"]["noise_fT_rtHz"] = 0.0
+        if nm is None and cfg["data"].get("acquisition"):
+            cfg["data"]["acquisition"]["snr"] = None
+        tag = tag or ("noise_" + (nm.label() if nm else "none"))
+        sfx = "_" + re.sub(r"[^A-Za-z0-9.@_-]+", "_", tag)
     device = pick_device(cfg.get("device", "auto"))
     S, T = ck["shape"]
     model = build_model(cfg["model"], S, T, ck["n_outputs"]).to(device)
@@ -217,12 +239,15 @@ def evaluate(run_dir):
     healthy = sc[ref.anomaly == 0]
     thr = float(np.percentile(healthy, 95)) if healthy.size else 0.5
     results = dict(run=cfg["run_name"], best_epoch=int(ck["epoch"]), threshold_from="val healthy p95",
-                   threshold=thr, classes=ref.info["classes"], target=cfg["data"].get("target", "anomaly"))
+                   threshold=thr, classes=ref.info["classes"], target=cfg["data"].get("target", "anomaly"),
+                   noise=ref.noise.describe() if ref.noise is not None else
+                   ("SNR-matched " + str(cfg["data"]["acquisition"].get("snr")) if ref.acq is not None and ref.acq.snr
+                    else "none"))
     for split in ("val", "test", "real"):
         if split in ds:
             r, s = evaluate_split(model, ds[split], device, task, thr)
             results[split] = r
-            with open(run_dir / f"scores_{split}.csv", "w", newline="") as f:
+            with open(run_dir / f"scores_{split}{sfx}.csv", "w", newline="") as f:
                 w = csv.writer(f)
                 w.writerow(["index", "heart", "label", "anomaly", "score"])
                 for i, (h, m, a, v) in enumerate(zip(ds[split].heart, ds[split].meta, ds[split].anomaly, s)):
@@ -248,7 +273,7 @@ def evaluate(run_dir):
                 **{k: v for k, v in M.detection_report(test_sc, ds["test"].anomaly, ds["test"].y,
                                                        ds["test"].info["classes"], thr_all).items()
                    if k != "threshold"}, threshold=float(thr_all))
-    json.dump(results, open(run_dir / "results.json", "w"), indent=2)
+    json.dump(results, open(run_dir / f"results{sfx}.json", "w"), indent=2)
     print(json.dumps({k: v for k, v in results.items() if k in ("test", "real", "real_percentile_in_sim_healthy",
                                                                   "real_calibrated")}, indent=1)[:4000], flush=True)
     return results
@@ -258,14 +283,21 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", required=True)
     ap.add_argument("--set", nargs="*", default=[], help="overrides, e.g. optim.epochs=5 device=cpu")
+    ap.add_argument("--noise", default=None, help="sensor noise (sets data.noise): 20 (fT/sqrt(Hz)), noise.csv, noise.csv@16")
     a = ap.parse_args(argv)
-    train(load_config(a.config, a.set))
+    cfg = load_config(a.config, a.set)
+    if a.noise is not None:
+        cfg["data"]["noise"] = a.noise
+    train(cfg)
 
 
 def eval_main(argv=None):
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description="Evaluate a trained run; --noise re-tests it under another sensor noise.")
     ap.add_argument("--run", required=True)
-    evaluate(ap.parse_args(argv).run)
+    ap.add_argument("--noise", default=None, help="20 (fT/sqrt(Hz)), noise.csv, noise.csv@16 (16 beats averaged), 0 = none")
+    ap.add_argument("--tag", default=None, help="suffix for the output files (default: from the noise)")
+    a = ap.parse_args(argv)
+    evaluate(a.run, noise=a.noise, tag=a.tag)
 
 
 if __name__ == "__main__":

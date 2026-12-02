@@ -33,6 +33,7 @@ header .sub { color: var(--muted); font-size: 12px; }
 select, input, button { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; }
 button { cursor: pointer; }
 button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: not-allowed; }
 .timebar { display: flex; align-items: center; gap: 10px; flex: 1 1 360px; min-width: 260px; }
 .timebar input[type=range] { flex: 1; accent-color: var(--accent); }
 .tlabel { font-variant-numeric: tabular-nums; min-width: 78px; text-align: right; }
@@ -341,15 +342,23 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
         <label for="aSo">standoff</label><input id="aSo" type="range" min="3" max="60" value="10"><span class="val" id="aSov"></span>
         <label for="aCx">centre ← →</label><input id="aCx" type="range" min="-100" max="60" value="-20"><span class="val" id="aCxv"></span>
         <label for="aCy">centre ↓ ↑</label><input id="aCy" type="range" min="-60" max="100" value="15"><span class="val" id="aCyv"></span>
-        <label for="aNz">noise</label><input id="aNz" type="range" min="1" max="50" value="5"><span class="val" id="aNzv"></span>
+        <label for="aNm">noise</label><select id="aNm" aria-label="Noise model">
+          <option value="rel">white, % of the beat's peak |B| (dataset convention)</option>
+          <option value="white">white sensor noise, fT/√Hz (manual)</option>
+          <option value="meas">measured sensor noise spectrum (CSV)</option></select><span></span>
+        <label for="aNz" class="nzRel">level</label><input id="aNz" class="nzRel" type="range" min="1" max="50" value="5"><span class="val nzRel" id="aNzv"></span>
+        <label for="aNf" class="nzWhite">level</label><input id="aNf" class="nzWhite" type="range" min="1" max="300" value="20"><span class="val nzWhite" id="aNfv"></span>
+        <label for="aCsv" class="nzMeas">noise CSV</label><input id="aCsv" class="nzMeas" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain"><span class="nzMeas"></span>
+        <label for="aAvg">beats averaged</label><input id="aAvg" type="range" min="0" max="10" value="0"><span class="val" id="aAvgv"></span>
       </div>
+      <p class="note" id="aNzNote"></p>
       <div class="row">
         <button class="primary" id="aGo">Recompute for this array</button>
         <button id="aReset">Back to the dataset array</button>
         <label style="color:var(--muted);font-size:13px"><input type="checkbox" id="aNets" checked> include the networks</label>
         <span class="stats" id="aStat"></span>
       </div>
-      <p class="note" id="aNote">Recomputes the physics methods (and the physics-informed networks, when available) for the current beat, in your browser. The truth panel stays the same; the input field and every reconstruction change. Except for the dataset array at its own noise level, the field comes from the 10 mm voxel forward model (slightly optimistic for every method).</p>
+      <p class="note" id="aNote">Recomputes the physics methods (and the physics-informed networks, when available) for the current beat, in your browser. The truth panel stays the same; the input field and every reconstruction change. Except for the dataset array at its own (relative) noise level, the field comes from the 10 mm voxel forward model (slightly optimistic for every method). Sensor noise in fT/√Hz, white or from a measured spectrum (the same CSV as the Viewer's Spectral density card; columns <code>frequency_Hz, asd_fT_per_rtHz</code>), is independent per sensor and coloured in time like the real noise; averaging N aligned beats divides it by √N. The solvers' noise level is its per-sample rms.</p>
     </details>
   </div>
   <div id="invMsg" hidden></div>
@@ -560,6 +569,7 @@ i.e. \(h\) above the highest skin point under the array. Default centres for PTB
 <li>crop a fixed window relative to the onset, then normalise each sample by its RMS (shape only, so it is robust to amplitude calibration and distance).</li>
 </ol>
 <p>Training augmentations: amplitude jitter ±10 %, onset jitter ±3 ms, 5 % channel dropout.</p>
+<p><b>Sensor noise in physical units, everywhere.</b> Instead of the SNR-scaled noise above, every algorithm can take the same sensor noise: a manual white level \(n\) (fT/√Hz) or a <b>measured spectrum</b> (the CSV format below), optionally averaged over \(N\) aligned beats (\(A_n/\sqrt N\)). Noise is independent per sensor and coloured in time: white Gaussian samples are filtered in the frequency domain by \(A_n(f)/\sqrt{2\Delta t}\) (log-log interpolated, flat outside the measured band), so their one-sided PSD is \(A_n^2\); the solvers' noise level is the per-sample rms \(\sigma = \sqrt{\int_0^{f_s/2} A_n^2\,df}\). <code>cardiomag/physics/noise.py</code> implements it for the ML anomaly detectors (<code>data.noise</code>, <code>cardiomag-train --noise</code>; <code>cardiomag-eval --noise</code> re-tests a trained detector) and the inverse benchmark (<code>--noise 15fT,noise.csv@16</code>); in this page the Inverse tab's <i>Sensor array</i> panel uses it for the reconstructions, and the anomaly note in the Viewer tab gives the matched-filter SNR of the anomaly's field change (this beat − comparison beat, over the anomaly's window) under the Spectral density card's noise, with the beats needed to detect it.</p>
 <h4 id="m-snr" style="scroll-margin-top:84px">Spectra, SNR and averaging time (Viewer card)</h4>
 <p>All spectra are <b>one-sided</b>: a noise ASD \(A_n(f)\) in fT/√Hz has PSD \(S_n = A_n^2\), and white noise of level \(n\) has per-sample \(\sigma = n\sqrt{f_s/2}\) as above. The beat \(x_k\) (noise-free, fT; a constant baseline, the mean of the first and last 10 ms, removed) has the transform \(X(f) = \Delta t\sum_k x_k e^{-2\pi i f k\Delta t}\), computed by FFT with zero padding to the next power of two \(\ge 4T\) (this only interpolates the spectrum) and no taper (a beat is a transient that starts and ends near baseline). Parseval: \(\sum_k x_k^2\Delta t = \int_0^{f_s/2} 2|X(f)|^2\,df\).</p>
 <p><b>Signal ASD.</b> A simulated source is one beat. A continuous recording of identical beats at heart rate HR has a line spectrum at multiples of HR/60 whose average one-sided PSD is
@@ -1316,8 +1326,8 @@ function snrLoadText(name, text, col = "median", use = false) {
   return true;
 }
 function snrInit() {
-  const redo = () => { if (st.src) { addNoise(st.src); drawAll(); } };
-  $("snrHr").oninput = $("snrTarget").oninput = () => { if (st.spec) drawPSD(); };
+  const redo = () => { if (st.src) { addNoise(st.src); updateAnomNote(); drawAll(); } if (iv.idx) invSpecLabels(); };
+  $("snrHr").oninput = $("snrTarget").oninput = () => { if (st.spec) drawPSD(); updateAnomNote(); };
   $("snrFile").onchange = e => {
     const file = e.target.files[0]; if (!file) return;
     file.text().then(txt => { if (snrLoadText(file.name, txt)) snrSave(); redo(); });
@@ -1781,10 +1791,31 @@ function updateAnomNote() {
   }
   let extra = ` <button id="anomGo" type="button">go to anomaly</button>`;
   if (A && A.sensor >= 0) extra += `<br><span class="w">In the field: the sensor that changes most against ${st.cmp.s.title} is ` +
-    `<b>${st.names[A.sensor] || A.sensor}</b> (${A.rms.toFixed(2)} pT rms over the window, ringed on the map and in 3D); “go to anomaly” jumps to the frame where the whole map differs most.</span>`;
+    `<b>${st.names[A.sensor] || A.sensor}</b> (${A.rms.toFixed(2)} pT rms over the window, ringed on the map and in 3D); “go to anomaly” jumps to the frame where the whole map differs most.</span>` +
+    `<br><span class="w">${anomDetectText()}</span>`;
   else if (!st.cmp) extra += `<br><span class="w">No other beat of this kind to compare the field with.</span>`;
   n.innerHTML = anomNoteHTML(a, extra);
   $("anomGo").onclick = goToAnomaly;
+}
+// How detectable the change is under the sensor noise of the Spectral density card (a measured CSV when loaded, else the
+// noise slider): matched-filter SNR of (this beat - comparison beat) restricted to the anomaly window, per sensor, for
+// one beat; beats to average for the card's target SNR. A matched filter is the best linear detector of a known
+// signature in Gaussian noise; with one template per class it is the ideal anomaly detector here.
+function anomDetectText() {
+  const A = st.anom, src = st.src;
+  if (!A || A.sensor < 0 || !st.cmpB) return "";
+  const T = src.T, S = st.sensors.length, dt = snrDt(src), N = snrNfft(T), noise = snrNoise(N, dt);
+  if (!noise) return "Detectability: set a sensor noise level (noise slider) or load a measured noise CSV (Spectral density card) to see how many beats it takes to detect this change.";
+  let best = -1, bs = 0;
+  for (let s = 0; s < S; s++) {
+    const d = new Array(T); for (let t = 0; t < T; t++) d[t] = (st.B[s * T + t] - st.cmpB[s * T + t]) * 1e3;   // fT
+    const r = snrFeature(d, dt, N, A.win, SNR_BANDS.beat, noise.asd);
+    if (r.mf > best) { best = r.mf; bs = s; }
+  }
+  const tgt = +$("snrTarget").value, nb = snrBeats(best, tgt), hr = +$("snrHr").value;
+  const nzt = noise.kind === "meas" ? `the measured noise (${nz.csv.name})` : `white noise of ${noise.level} fT/√Hz`;
+  return `Detectability with ${nzt}: the change reaches a matched-filter SNR of <b>${snrFmt(best)}</b> in one beat at ${st.names[bs] || bs}` +
+    ` → <b>${isFinite(nb) ? nb : "—"} beat${nb === 1 ? "" : "s"}</b> for SNR ${tgt} (${snrFmtT(nb * 60 / hr)} at ${hr} bpm; target and heart rate from the Spectral density card).`;
 }
 function hullOf(P) {                   // 2D convex hull (monotone chain)
   const pts = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -2146,7 +2177,7 @@ function init() {
   $("time").oninput = e => { st.t = +e.target.value; drawAll(); };
   $("play").onclick = () => { st.playing = !st.playing; $("play").textContent = st.playing ? "❚❚" : "▶"; if (st.playing) tick(); };
   for (const id of ["nx", "ny", "sp", "cx", "cy", "so", "rot", "comp"]) $(id).oninput = () => recompute();
-  $("noise").oninput = () => { setLabels(); addNoise(st.src); drawAll(); };
+  $("noise").oninput = () => { setLabels(); addNoise(st.src); updateAnomNote(); drawAll(); };
   $("preset").onchange = () => { presetDefaults(); recompute(); };
   $("reset").onclick = () => { presetDefaults(); recompute(); };
   /*DOWNLOAD*/if ($("export")) $("export").onclick = exportCSV;/*/DOWNLOAD*/
@@ -2856,14 +2887,60 @@ function invSliderSens() {          // where the array set on the sliders sits (
   return out;
 }
 function invReadSpec() {
+  const mode = $("aNm").value;
   return { nx: +$("aNx").value, ny: +$("aNy").value, spacing_mm: +$("aSp").value, standoff_mm: +$("aSo").value,
-    centre_mm: [+$("aCx").value, +$("aCy").value], noise: +$("aNz").value / 1000 };
+    centre_mm: [+$("aCx").value, +$("aCy").value], noise: +$("aNz").value / 1000, mode,
+    fT: mode === "white" ? +$("aNf").value : null, beats: 2 ** +$("aAvg").value,
+    csv: mode === "meas" && nz.csv ? `${nz.csv.name}|${nz.col}` : null };
+}
+function invNoiseLabel(s) {           // short description of a spec's noise
+  const avg = s.beats > 1 ? `, ${s.beats} beats averaged` : "";
+  if (s.mode === "white") return `white ${s.fT} fT/√Hz${avg}`;
+  if (s.mode === "meas") return `measured noise (${nz.csv ? nz.csv.name : "no CSV"}${nz.csv && nz.csv.A.length > 1 ? nz.col === "median" ? ", median" : ", column " + (+nz.col + 1) : ""})${avg}`;
+  return `noise ${(s.noise * 100).toFixed(1)} % of peak |B|${avg}`;
+}
+// Sensor noise in physical units for an S-sensor, T-frame beat (pT, t-major like the field): white or the measured
+// ASD (log-log interpolated, flat outside its range, as the Spectra card), / sqrt(beats); independent per sensor.
+function invNoise(spec, T, S, dt, seed) {
+  const N = snrNfft(T), H = N / 2 + 1, df = 1 / (N * dt), f = Array.from({ length: H }, (_, k) => k * df);
+  let asd;
+  if (spec.mode === "white") asd = new Float64Array(H).fill(spec.fT);
+  else {
+    if (!nz.csv) return null;
+    const [fs, as] = snrCombined(); if (!fs.length) return null;
+    asd = Float64Array.from(snrInterpLogLog(fs, as, f));
+  }
+  const avg = 1 / Math.sqrt(spec.beats || 1);
+  for (let k = 0; k < H; k++) asd[k] *= avg;
+  const sigma = Math.sqrt(snrTrapz(Array.from(asd, a => a * a), df)) * 1e-3;      // per-sample rms, pT
+  const out = new Float64Array(T * S), g = 1e-3 / Math.sqrt(2 * dt), rnd = mulberry32(seed);   // unit white: PSD 2 dt
+  for (let s = 0; s < S; s++) {
+    const re = new Float64Array(N), im = new Float64Array(N);
+    for (let i = 0; i < N; i++) { const u = Math.max(rnd(), 1e-12), v = rnd(); re[i] = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+    snrFFT(re, im, false);
+    for (let k = 0; k < N; k++) { const a = asd[k <= N / 2 ? k : N - k] * g; re[k] *= a; im[k] *= a; }
+    snrFFT(re, im, true);
+    for (let t = 0; t < T; t++) out[t * S + s] = re[t];
+  }
+  return { n: out, sigma };
 }
 function invSpecLabels() {
   const s = invReadSpec(), R = iv.idx && iv.idx.array_range;
   $("aNxv").textContent = s.nx; $("aNyv").textContent = s.ny; $("aSpv").textContent = s.spacing_mm + " mm";
   $("aSov").textContent = s.standoff_mm + " mm"; $("aCxv").textContent = s.centre_mm[0] + " mm"; $("aCyv").textContent = s.centre_mm[1] + " mm";
   $("aNzv").textContent = (s.noise * 100).toFixed(1) + " %";
+  $("aNfv").textContent = $("aNf").value + " fT/√Hz";
+  $("aAvgv").textContent = s.beats === 1 ? "1 (single beat)" : `${s.beats}`;
+  for (const [cls, m] of [["nzRel", "rel"], ["nzWhite", "white"], ["nzMeas", "meas"]])
+    for (const el of document.querySelectorAll("#iArr ." + cls)) el.hidden = s.mode !== m;
+  const noCsv = s.mode === "meas" && !nz.csv;
+  $("aGo").disabled = noCsv || iv.busy;
+  $("aNzNote").textContent = s.mode === "meas"
+    ? (nz.csv ? `Using ${invNoiseLabel(s)}, from ${nz.csv.f.length} frequencies (${nz.csv.f[0]}–${nz.csv.f[nz.csv.f.length - 1]} Hz), flat outside; also shown in the Viewer's Spectral density card.`
+      : "No noise CSV loaded: load one here or in the Viewer's Spectral density card (it is kept in this browser).")
+    : s.mode === "white" ? (() => { const dt = iv.H ? (iv.H.t_ms[1] - iv.H.t_ms[0]) / 1000 : 0.004;
+        return `White sensor noise; per-sample rms ${(s.fT * 1e-3 * Math.sqrt(0.5 / dt) / Math.sqrt(s.beats)).toFixed(3)} pT at the data's ${dt * 1000} ms sampling.`; })()
+    : "Relative noise, as in the benchmark: the same fraction of each beat's peak |B| whatever the array.";
   if (R) {
     const out = s.nx < R.n[0] || s.nx > R.n[1] || s.ny < R.n[0] || s.ny > R.n[1] || s.spacing_mm < R.spacing_mm[0] || s.spacing_mm > R.spacing_mm[1]
       || s.standoff_mm < R.standoff_mm[0] || s.standoff_mm > R.standoff_mm[1]
@@ -2873,19 +2950,21 @@ function invSpecLabels() {
 }
 function invSetSpec(a, noise) {
   $("aNx").value = a.nx; $("aNy").value = a.ny; $("aSp").value = a.spacing_mm; $("aSo").value = a.standoff_mm;
-  $("aCx").value = a.centre_mm[0]; $("aCy").value = a.centre_mm[1]; $("aNz").value = Math.round(noise * 1000); invSpecLabels();
+  $("aCx").value = a.centre_mm[0]; $("aCy").value = a.centre_mm[1]; $("aNz").value = Math.round(noise * 1000);
+  $("aNm").value = "rel"; $("aAvg").value = 0; invSpecLabels();
 }
 function invIsDataset(s) {
   const a = iv.idx.array;
   return s.nx === a.nx && s.ny === a.ny && s.spacing_mm === a.spacing_mm && s.standoff_mm === a.standoff_mm
-    && s.centre_mm[0] === a.centre_mm[0] && s.centre_mm[1] === a.centre_mm[1] && Math.abs(s.noise - iv.idx.noise) < 1e-9;
+    && s.centre_mm[0] === a.centre_mm[0] && s.centre_mm[1] === a.centre_mm[1] && (s.mode || "rel") === "rel"
+    && (s.beats || 1) === 1 && Math.abs(s.noise - iv.idx.noise) < 1e-9;
 }
 async function invRecompute() {
-  $("aGo").disabled = true;
+  $("aGo").disabled = true; iv.busy = true;
   try {
     iv.custom = await invSolveFor(iv.beat, iv.V, iv.spec, "");
     iv.customN = invCmpOn() ? await invSolveFor(iv.cmp.beat, iv.cmp.V, iv.spec, "normal beat: ") : null;
-  } finally { $("aGo").disabled = false; }
+  } finally { $("aGo").disabled = false; iv.busy = false; }
   invAfterCustom();
 }
 async function invSolveFor(b, V, spec, what) {
@@ -2909,12 +2988,21 @@ async function invSolveFor(b, V, spec, what) {
   else {
     const Bc = new Float64Array(T * S); let mx = 0;
     for (let t = 0; t < T; t++) for (let s = 0; s < S; s++) { let v = 0; for (let p = 0; p < P; p++) v += A[s * P + p] * X[t * P + p]; Bc[t * S + s] = v; mx = Math.max(mx, Math.abs(v)); }
-    sigma = spec.noise * mx;
-    const g = IS.gauss(1000 * +$("iHeart").value + b.beat);
-    Bn = Bc.map(v => v + sigma * g());
+    const seed = 1000 * +$("iHeart").value + b.beat;
+    if ((spec.mode || "rel") === "rel") {
+      sigma = spec.noise * mx / Math.sqrt(spec.beats || 1);
+      const g = IS.gauss(seed);
+      Bn = Bc.map(v => v + sigma * g());
+    } else {                           // sensor noise in fT/sqrt(Hz): white or the measured spectrum
+      const nr = invNoise(spec, T, S, (H.t_ms[1] - H.t_ms[0]) / 1000, seed);
+      if (!nr) throw new Error("no noise spectrum loaded");
+      sigma = nr.sigma; Bn = Bc.map((v, i) => v + nr.n[i]);
+    }
+    var snrPk = mx / sigma;            // peak |B| over the noise rms, reported with the result
   }
   if (!G.loreta) { await tick("factorising the LORETA prior (once per heart)…"); G.loreta = IS.loretaFactor(G.voxRaw, iv.idx.grid); }
-  const out = { V: { B: Float32Array.from(Bn), "truth.q": tq, "truth.s": ts }, metrics: {}, methods: [], sensors: sens, exact, spec };
+  const out = { V: { B: Float32Array.from(Bn), "truth.q": tq, "truth.s": ts }, metrics: {}, methods: [], sensors: sens, exact, spec,
+    sigma, snrPk: exact ? null : snrPk };
   const region = H.region;
   for (const m of INV_PHYS) {
     await tick(`solving ${m}…`);
@@ -2936,7 +3024,8 @@ function invAfterCustom() {
   const c = iv.custom, s = c.spec;
   if (!c.methods.includes(iv.meth)) iv.meth = c.methods.includes("unrolled_ra") ? "unrolled_ra" : c.methods.includes("unrolled") ? "unrolled" : "wMNE";
   invMethodOptions();
-  $("iArrSum").textContent = `${s.nx}×${s.ny}, ${s.spacing_mm} mm pitch, ${s.standoff_mm} mm standoff, noise ${(s.noise * 100).toFixed(1)} % (recomputed${c.exact ? ", exact forward model" : ""})`;
+  $("iArrSum").textContent = `${s.nx}×${s.ny}, ${s.spacing_mm} mm pitch, ${s.standoff_mm} mm standoff, ${invNoiseLabel(s)}` +
+    (c.snrPk ? ` → peak |B| / noise rms ${c.snrPk >= 100 ? c.snrPk.toFixed(0) : c.snrPk.toPrecision(2)}` : "") + ` (recomputed${c.exact ? ", exact forward model" : ""})`;
   $("aStat").textContent = `${s.nx * s.ny} sensors · ${c.methods.length} methods in ${c.seconds.toFixed(1)} s` + (c.netNote ? ` · ${c.netNote}` : "");
   invTable(); invDraw();
 }
@@ -2947,8 +3036,17 @@ function invMethodOptions() {
 }
 function invArrayInit() {
   invSetSpec(iv.idx.array, iv.idx.noise);
-  for (const id of ["aNx", "aNy", "aSp", "aSo", "aCx", "aCy", "aNz"]) $(id).oninput = () => { invSpecLabels(); invDraw(); };
-  $("aGo").onclick = async () => { iv.spec = invReadSpec(); await invRecompute(); };
+  for (const id of ["aNx", "aNy", "aSp", "aSo", "aCx", "aCy", "aNz", "aNf", "aAvg"]) $(id).oninput = () => { invSpecLabels(); invDraw(); };
+  $("aNm").onchange = invSpecLabels;
+  if (+$("noise").value > 0) $("aNf").value = $("noise").value;     // start from the Viewer's noise slider
+  $("aCsv").onchange = e => {         // the same noise CSV as the Spectral density card (and stored with it)
+    const file = e.target.files[0]; if (!file) return;
+    file.text().then(txt => { if (snrLoadText(file.name, txt)) snrSave(); else $("aNzNote").textContent = nz.err; invSpecLabels(); if (st.src) { addNoise(st.src); updateAnomNote(); } });
+  };
+  $("aGo").onclick = async () => {
+    iv.spec = invReadSpec();
+    try { await invRecompute(); } catch (e) { $("aStat").textContent = "could not recompute: " + e.message; $("aGo").disabled = false; }
+  };
   $("aReset").onclick = () => {
     iv.spec = null; iv.custom = null; iv.customN = null; invSetSpec(iv.idx.array, iv.idx.noise);
     if (!iv.idx.methods.includes(iv.meth)) iv.meth = "mne_unet";

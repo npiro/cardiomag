@@ -6,8 +6,12 @@
 Transforms (applied on the fly, in this order): optional acquisition model (cardiomag.data.acquisition:
 SNR-matched noise for simulations, low-pass, RMS-onset alignment + crop, identical for real data) or
 plain sensor noise (white + 1/f, given fT/sqrt(Hz)),
-amplitude jitter, time shift, channel dropout, per-sample normalisation. Real recordings
-(`split="real"`) are healthy measured data on the same layout and get the same normalisation.
+amplitude jitter, time shift, channel dropout, per-sample normalisation.
+Sensor noise in physical units: `noise` takes any cardiomag.physics.noise.NoiseModel spec - a manual level
+(e.g. 20 = 20 fT/sqrt(Hz)) or a measured noise spectrum ("noise.csv", {csv: ..., beats: N}) - and then also
+replaces the acquisition model's SNR-matched noise. Without it, `noise_fT_rtHz` / `pink_fraction` keep their
+old meaning (same random draws). Measured recordings (split "real") never get extra noise.
+Real recordings (`split="real"`) are healthy measured data on the same layout and get the same normalisation.
 """
 from __future__ import annotations
 
@@ -39,7 +43,8 @@ def load_split(root, split):
 
 class MCGDataset(Dataset):
     def __init__(self, root, split, target="anomaly", normalize="sample_rms", noise_fT_rtHz=0.0,
-                 pink_fraction=0.3, augment=None, healthy_only=False, seed=0, hearts=None, acquisition=None):
+                 pink_fraction=0.3, augment=None, healthy_only=False, seed=0, hearts=None, acquisition=None,
+                 noise=None):
         """hearts: optional list of heart ids; if given, the split is rebuilt from ALL generated shards
         (train+val+test) keeping only these hearts (e.g. leave-one-heart-out cross-validation)."""
         assert target in TARGETS
@@ -64,13 +69,19 @@ class MCGDataset(Dataset):
         self.meta = [json.loads(m) for m in np.asarray(d["meta"])[keep]]
         self.normalize = normalize
         self.dt_ms = float(np.diff(self.info["t_ms"][:2])[0])
-        self.noise_sd_pT = noise_fT_rtHz * 1e-3 * np.sqrt((1000.0 / self.dt_ms) / 2.0)
+        from ..physics.noise import NoiseModel
+        explicit = NoiseModel.parse(noise)
+        self.noise = explicit or (NoiseModel(white_fT=noise_fT_rtHz) if noise_fT_rtHz > 0 else None)
+        if self.noise is not None and not self.noise.measured and self.noise.pink is None:
+            self.noise.pink = pink_fraction
+        self.noise_sd_pT = self.noise.sigma(self.dt_ms / 1000.0) if self.noise is not None else 0.0
         self.pink = pink_fraction
         self.augment = augment or {}
         self.rng = np.random.default_rng(seed)
         self.train_mode = split == "train"
         from .acquisition import Acquisition
-        self.acq = Acquisition(self.info["t_ms"], acquisition) if acquisition else None
+        # an explicit `noise` replaces the acquisition model's SNR-matched noise
+        self.acq = Acquisition(self.info["t_ms"], acquisition, noise=explicit) if acquisition else None
 
     @property
     def n_classes(self):
@@ -87,15 +98,9 @@ class MCGDataset(Dataset):
         return self.X.shape[0]
 
     def _noise(self, x):
-        if self.noise_sd_pT <= 0:
+        if self.noise is None:
             return x
-        n = self.rng.normal(0, self.noise_sd_pT, x.shape)
-        if self.pink > 0:
-            rw = np.cumsum(self.rng.normal(0, 1, x.shape), axis=-1)
-            rw -= rw.mean(axis=-1, keepdims=True)
-            rw /= rw.std(axis=-1, keepdims=True) + 1e-12
-            n = np.sqrt(1 - self.pink) * n + np.sqrt(self.pink) * self.noise_sd_pT * rw
-        return x + n.astype(np.float32)
+        return x + self.noise.sample(x.shape, self.dt_ms / 1000.0, self.rng).astype(np.float32)
 
     def __getitem__(self, i):
         x = self.X[i].copy()

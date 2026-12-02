@@ -109,6 +109,27 @@ r = snr.feature_snr(x_fT, dt_s, (i0, i1), snr.FEATURE_BANDS["QRS"], lambda f: as
 n = snr.beats_needed(r["snr_mf"], target=5); minutes = snr.averaging_time_s(n, hr_bpm=60) / 60
 ```
 
+## Sensor noise: manual or measured, in every algorithm
+
+`cardiomag/physics/noise.py` gives the ML anomaly detectors, the inverse solvers and the viewer the same sensor
+noise in physical units: a manual white level or a **measured noise spectrum** (CSV `frequency_Hz,
+asd_fT_per_rtHz`, as in the viewer), optionally averaged over N beats (`@N`). It is independent per sensor and
+coloured in time like the real noise.
+
+```bash
+cardiomag-train --config configs/train/whole_cnn.yaml --noise data/rb87_opm_ms1l_asd.csv@100   # train under it
+cardiomag-eval  --run runs/whole_cnn --noise data/rb87_opm_ms1l_asd.csv@100                     # re-test a trained detector
+cardiomag-inverse-bench --noise 0.005,15fT,data/rb87_opm_ms1l_asd.csv@100 ...                  # reconstructions
+```
+
+In a config, `data.noise:` takes `20` (fT/sqrt(Hz)), `noise.csv`, `noise.csv@16` or
+`{csv: noise.csv, column: median, beats: 16}`; it replaces `noise_fT_rtHz` and the acquisition model's
+SNR-matched noise, and is never added to measured recordings. `cardiomag-eval --noise` writes
+`results_<tag>.json` / `scores_<split>_<tag>.csv` next to the originals. In the viewer, the Inverse tab's
+*Sensor array* panel offers relative, white (fT/sqrt(Hz)) or measured noise for the in-browser
+reconstructions, and the anomaly note reports how many beats the anomaly's field change needs to be detected
+under the Spectral density card's noise.
+
 ## Training on your own model
 
 Any `torch.nn.Module` with the constructor `Model(n_sensors, n_times, n_outputs, **kwargs)` plugs in:

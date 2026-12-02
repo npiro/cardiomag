@@ -173,11 +173,16 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     grid = SourceGrid.from_dict(json.load(open(Path(a.data) / "dataset.json"))["grid"])
     methods = [m for m in a.methods.split(",") if m]
-    noises = sorted({float(r["noise"]) for r in csv.DictReader(open(bench / "results.csv"))})
+    def _rel(v):                                   # relative noise levels only (physical ones are strings)
+        try:
+            return float(v)
+        except ValueError:
+            return None
+    noises = sorted({_rel(r["noise"]) for r in csv.DictReader(open(bench / "results.csv"))} - {None})
     nz = noises[0]
     res = {}
     for r in csv.DictReader(open(bench / "results.csv")):
-        if float(r["noise"]) == nz:
+        if _rel(r["noise"]) == nz:
             res[(r["heart"], int(r["beat"]), r["method"])] = {k: float(r[k]) for k in SHOW + ["class_correct"]
                                                                if r.get(k) not in (None, "")}
     nets = {}

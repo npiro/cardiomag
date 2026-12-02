@@ -2,10 +2,14 @@
 
     cardiomag-inverse-bench --data data/inverse/whole_grid64 --out runs/inverse/bench \
         [--physics MNE,wMNE,LORETA,sLORETA,LCMV,L21,ECD] [--ml mlp,mlp_pi,mne_unet,unrolled] \
-        [--epochs 20] [--device auto] [--noise 0.005,0.02] [--modelfit 6] [--reuse]
+        [--epochs 20] [--device auto] [--noise 0.005,0.02,15fT,noise.csv@16] [--modelfit 6] [--reuse]
 
-Hearts 01-12 train, 13-16 validation, 17-20 test (as in the detection datasets). Noise: white Gaussian,
-std = noise x the beat's peak |B|, same realisation for every method. Writes results.csv (one row per
+Hearts 01-12 train, 13-16 validation, 17-20 test (as in the detection datasets). Noise, a comma-separated
+list of levels, each evaluated separately with the same realisation for every method:
+  0.005            white Gaussian, std = 0.005 x the beat's peak |B| (relative; the original convention)
+  15fT             white sensor noise, 15 fT/sqrt(Hz) at the dataset's sample rate (physical units)
+  noise.csv[@16]   a measured noise spectrum (cardiomag.physics.noise; @16: 16 averaged beats)
+The solvers' noise level (discrepancy / regularisation) is the realisation's per-sample rms. Writes results.csv (one row per
 method x beat x noise), summary.md and figures (summary bars, example reconstructions).
 """
 from __future__ import annotations
@@ -43,7 +47,8 @@ def main(argv=None):
     ap.add_argument("--ml", default="mlp,mlp_pi,mne_unet,unrolled")
     ap.add_argument("--epochs", type=int, default=20)
     ap.add_argument("--device", default="auto")
-    ap.add_argument("--noise", default="0.005,0.02")
+    ap.add_argument("--noise", default="0.005,0.02",
+                    help="comma-separated: fractions of peak |B| (0.005), white fT/sqrt(Hz) (15fT), measured spectrum (noise.csv[@N])")
     ap.add_argument("--modelfit", type=int, default=6, help="model-based inversion: candidates per class (0 = off)")
     ap.add_argument("--reuse", action="store_true", help="reuse trained models in <out>/models/<name>")
     ap.add_argument("--test-beats", type=int, default=0, help="limit beats per test heart (0 = all)")
@@ -53,7 +58,7 @@ def main(argv=None):
     if a.figures_only:
         return redraw(out)
     grid = SourceGrid.from_dict(json.load(open(Path(a.data) / "dataset.json"))["grid"])
-    noises = [float(x) for x in a.noise.split(",")]
+    noises = [_noise_entry(x) for x in a.noise.split(",") if x.strip()]
     phys = [m for m in a.physics.split(",") if m]
     mls = [m for m in a.ml.split(",") if m]
     log = open(out / "log.txt", "a")
@@ -101,10 +106,10 @@ def main(argv=None):
         for b in range(nb):
             B, J = d["B"][b].astype(float), d["J"][b].astype(float)
             T = B.shape[0]
-            for nz in noises:
-                rng = np.random.default_rng(int(cid) * 1000 + b * 10 + noises.index(nz))
-                sigma = nz * np.abs(B).max()
-                Bn = B + rng.normal(0, sigma, B.shape)
+            for nz_i, nzm in enumerate(noises):
+                rng = np.random.default_rng(int(cid) * 1000 + b * 10 + nz_i)
+                Bn, sigma = _add_noise(nzm, B, d["t_ms"], rng)
+                nz = _noise_key(nzm)
                 for m, s in solvers.items():
                     t0 = time.time()
                     X = s.solve(Bn, sigma)
@@ -117,7 +122,7 @@ def main(argv=None):
                         met["class_correct"] = float(max(post, key=post.get) == str(d["label"][b]))
                     rows.append(dict(method=m, heart=cid, beat=b, label=str(d["label"][b]), noise=nz, **met))
                     key = (str(d["label"][b]), nz)
-                    if key[0] in ("normal", "lbbb") and nz == noises[0] and (key[0], m) not in examples:
+                    if key[0] in ("normal", "lbbb") and nz_i == 0 and (key[0], m) not in examples:
                         examples[(key[0], m)] = dict(X=X.astype(np.float32), J=J.astype(np.float32), c=c,
                                                      t=d["t_ms"], phase=d["phase"][b], heart=cid)
             say(f"  heart {cid} beat {b + 1}/{nb} {d['label'][b]} done")
@@ -126,17 +131,55 @@ def main(argv=None):
         w = csv.DictWriter(f, fieldnames=keys); w.writeheader(); w.writerows(rows)
     np.savez_compressed(out / "examples.npz", **{f"{l}|{m}|{k}": v for (l, m), e in examples.items()
                                                 for k, v in e.items() if k in ("X", "J", "c", "t", "phase")})
-    summary(rows, out, noises)
-    figures(rows, out, examples, noises)
+    keys = [_noise_key(n) for n in noises]
+    summary(rows, out, keys)
+    figures(rows, out, examples, keys)
     say(f"[bench] wrote {out}/results.csv, summary.md, figures")
+
+
+def _noise_entry(s):
+    """A bare number is a fraction of the beat's peak |B|; anything else a physics.noise.NoiseModel spec."""
+    s = s.strip()
+    try:
+        return float(s)
+    except ValueError:
+        from ..physics.noise import NoiseModel
+        m = NoiseModel.parse(s)
+        if m is None:
+            raise ValueError(f"noise {s!r}: no noise")
+        return m
+
+
+def _noise_key(nz):
+    return nz if isinstance(nz, float) else nz.label()
+
+
+def _noise_name(key):
+    return f"{key * 100:g}% of peak |B|" if isinstance(key, float) else f"sensor noise {key}"
+
+
+def _add_noise(nz, B, t_ms, rng):
+    """Noisy field (T, S) and the solvers' noise level (per-sample std, same units as B: pT)."""
+    if isinstance(nz, float):
+        sigma = nz * np.abs(B).max()
+        return B + rng.normal(0, sigma, B.shape), sigma
+    dt = float(t_ms[1] - t_ms[0]) / 1000.0
+    return B + nz.sample(B.T.shape, dt, rng).T, nz.sigma(dt)       # independent per sensor, coloured in time
+
+
+def _num(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return v
 
 
 def redraw(out):
     rows = []
     for r in csv.DictReader(open(out / "results.csv")):
-        rows.append({k: (v if k in ("method", "heart", "label") else (float(v) if v != "" else np.nan))
+        rows.append({k: (v if k in ("method", "heart", "label") else (_num(v) if v != "" else np.nan))
                      for k, v in r.items()})
-    noises = sorted({r["noise"] for r in rows})
+    noises = sorted({r["noise"] for r in rows}, key=lambda k: (isinstance(k, str), str(k) if isinstance(k, str) else k))
     ex = {}
     z = np.load(out / "examples.npz")
     for k in z.files:
@@ -150,7 +193,7 @@ def summary(rows, out, noises):
     methods = list(dict.fromkeys(r["method"] for r in rows))
     lines = ["# Inverse-solver benchmark (held-out hearts 17-20)", ""]
     for nz in noises:
-        lines += [f"## Noise {nz * 100:g}% of peak |B|", "",
+        lines += [f"## Noise: {_noise_name(nz)}", "",
                   "| method | " + " | ".join(KEY) + " |", "|" + "---|" * (len(KEY) + 1)]
         for m in methods:
             rr = [r for r in rows if r["method"] == m and r["noise"] == nz]
@@ -179,8 +222,10 @@ def figures(rows, out, examples, noises):
     for ax, (k, lab) in zip(axs.ravel(), show):
         for j, nz in enumerate(noises):
             v = [np.nanmean([r.get(k, np.nan) for r in rows if r["method"] == m and r["noise"] == nz]) for m in methods]
-            ax.bar(x + (j - (len(noises) - 1) / 2) * 0.38, v, 0.36, label=f"noise {nz * 100:g}%",
-                   color=["#2563eb", "#93c5fd"][j % 2])
+            w = 0.76 / len(noises)
+            ax.bar(x + (j - (len(noises) - 1) / 2) * w, v, w * 0.95,
+                   label=f"noise {nz * 100:g}%" if isinstance(nz, float) else f"noise {nz}",
+                   color=["#2563eb", "#93c5fd", "#c2410c", "#fdba74"][j % 4])
         ax.set_xticks(x); ax.set_xticklabels(methods, rotation=40, ha="right", fontsize=9)
         ax.set_title(lab, fontsize=11); ax.grid(axis="y", alpha=.3)
         ax.spines[["top", "right"]].set_visible(False)
