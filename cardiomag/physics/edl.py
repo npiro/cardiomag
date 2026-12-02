@@ -90,5 +90,27 @@ def volume_operator(points, tets, sigma, voxel=0.003, elements=None):
     return centres, P
 
 
+def demean_on_surfaces(vm, tris, points):
+    """vm (T, N) minus, per closed surface and per frame, its area-weighted mean over that surface's nodes.
+
+    The EDL field does not change (a uniform layer on a closed surface has no external field), but voxel-lumped
+    dipoles no longer have to cancel a large uniform part: at 9 mm voxels the resting or plateau layer otherwise
+    leaves a spurious few-pT field (rest 3.8 pT rms, ST 5 pT on whole heart 01)."""
+    from scipy.sparse.csgraph import connected_components
+    n = points.shape[0]
+    e = np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]])
+    _, lab = connected_components(sp.coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n)), directed=False)
+    p1, p2, p3 = points[tris[:, 0]], points[tris[:, 1]], points[tris[:, 2]]
+    area = np.linalg.norm(np.cross(p2 - p1, p3 - p1), axis=1) / 2
+    va = np.bincount(tris.ravel(), weights=np.repeat(area / 3, 3), minlength=n)
+    nodes = np.unique(tris)
+    out = np.array(vm, dtype=np.float64, copy=True)
+    for c in np.unique(lab[nodes]):
+        idx = nodes[lab[nodes] == c]
+        w = va[idx] / va[idx].sum()
+        out[:, idx] -= (out[:, idx] @ w)[:, None]
+    return out
+
+
 def isotropic_sigma(n_elements, value=1.0):
     return np.broadcast_to(value * np.eye(3), (n_elements, 3, 3)).copy()
