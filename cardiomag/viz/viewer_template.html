@@ -10,18 +10,19 @@
   --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1f23; --muted: #6b6f76; --line: #e3e1dc;
   --accent: #c2410c; --accent-soft: #fde8dc; --sensor: #1f6feb; --pos: #c2410c; --neg: #2563eb;
   --grid: #ecebe7; --shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.04);
+  --anom: #c026d3;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #121316; --panel: #1b1d21; --ink: #e8e6e1; --muted: #9a9ea6; --line: #2c2f35;
     --accent: #fb923c; --accent-soft: #3a2416; --sensor: #60a5fa; --pos: #fb923c; --neg: #60a5fa;
-    --grid: #24272c; --shadow: none; color-scheme: dark;
+    --grid: #24272c; --shadow: none; color-scheme: dark; --anom: #e879f9;
   }
 }
 :root[data-theme="dark"] {
   --bg: #121316; --panel: #1b1d21; --ink: #e8e6e1; --muted: #9a9ea6; --line: #2c2f35;
   --accent: #fb923c; --accent-soft: #3a2416; --sensor: #60a5fa; --pos: #fb923c; --neg: #60a5fa;
-  --grid: #24272c; --shadow: none; color-scheme: dark;
+  --grid: #24272c; --shadow: none; color-scheme: dark; --anom: #e879f9;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
@@ -32,6 +33,7 @@ header .sub { color: var(--muted); font-size: 12px; }
 select, input, button { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; }
 button { cursor: pointer; }
 button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: not-allowed; }
 .timebar { display: flex; align-items: center; gap: 10px; flex: 1 1 360px; min-width: 260px; }
 .timebar input[type=range] { flex: 1; accent-color: var(--accent); }
 .tlabel { font-variant-numeric: tabular-nums; min-width: 78px; text-align: right; }
@@ -45,7 +47,22 @@ main { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 12px 14px; min-width: 0; }
 .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
 .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-#view3d { width: 100%; height: 560px; display: block; cursor: grab; touch-action: none; }
+#view3d, #view3dB { width: 100%; height: 560px; display: block; cursor: grab; touch-action: none; }
+.v3wrap.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.v3wrap.two #view3d, .v3wrap.two #view3dB { height: 470px; }
+.v3cell { margin: 0; min-width: 0; }
+.ptitle { font-size: 12.5px; color: var(--muted); margin: 0 0 4px; min-height: 1.4em; }
+.ptitle b { color: var(--ink); font-weight: 600; }
+.v3wrap:not(.two) .ptitle { display: none; }
+.cmpctl { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.cmpctl label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; }
+.cmpctl select { max-width: 330px; }
+.anomnote { margin-top: 8px; padding: 7px 10px; border-left: 3px solid var(--anom); border-radius: 6px;
+  background: color-mix(in srgb, var(--anom) 8%, transparent); font-size: 13px; line-height: 1.45; }
+.anomnote b.t { color: var(--anom); }
+.anomnote .w { color: var(--muted); }
+.anomnote button { margin-left: 6px; padding: 2px 8px; font-size: 12.5px; }
+.pin { color: var(--anom); font-weight: 700; }
 .toggles { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); margin-top: 6px; }
 .toggles label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .ctrl { display: grid; grid-template-columns: 110px 1fr 62px; align-items: center; gap: 6px 10px; }
@@ -56,6 +73,7 @@ main { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr
 .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 canvas.chart { width: 100%; display: block; }
 #mapc { height: 280px; }
+#mapc.two { height: 250px; }
 #trc { height: 220px; }
 #dipc { height: 90px; }
 #ecgc { height: 300px; }
@@ -140,12 +158,15 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 #inv .post .b { height: 8px; border-radius: 4px; background: var(--accent); }
 #inv .post .b.true { background: var(--sensor); }
 #invMsg { padding: 40px 0; color: var(--muted); text-align: center; }
+#inv .iRow { color: var(--ink); }
 @media (max-width: 960px) {
   #inv { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 12px; }
   #inv .pair, #inv .three { grid-template-columns: 1fr; }
   #inv canvas.v3 { height: 340px; }
   main { grid-template-columns: 1fr; padding-block: 12px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
-  #view3d { height: 420px; }
+  #view3d, #view3dB { height: 420px; }
+  .v3wrap.two { grid-template-columns: 1fr; }
+  .v3wrap.two #view3d, .v3wrap.two #view3dB { height: 360px; }
   header { padding-block: 12px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
   select#src { min-width: 0 !important; width: 100%; }
 }
@@ -159,6 +180,8 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
     <div class="sub">Cardiac currents, magnetic fields and virtual sensor arrays</div>
   </div>
   <select id="src" aria-label="Data source" style="min-width:300px"></select>
+  <span class="cmpctl" id="cmpCtl"><label title="Show this heart and another one (by default its healthy counterpart) side by side"><input type="checkbox" id="cmpOn"> side by side with</label>
+    <select id="cmpSrc" aria-label="Heart to compare with"></select></span>
   <div class="timebar">
     <button id="play" aria-label="Play">▶</button>
     <input id="time" type="range" min="0" max="1" value="0" aria-label="Time">
@@ -176,7 +199,12 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
   <div class="col">
     <div class="card">
       <h2 id="title3d">Heart</h2>
-      <canvas id="view3d" aria-label="3D view: drag to rotate, scroll to zoom"></canvas>
+      <div class="v3wrap" id="v3wrap">
+        <figure class="v3cell"><figcaption class="ptitle" id="v3capA"></figcaption>
+          <canvas id="view3d" aria-label="3D view: drag to rotate, scroll to zoom"></canvas></figure>
+        <figure class="v3cell" id="v3cellB" hidden><figcaption class="ptitle" id="v3capB"></figcaption>
+          <canvas id="view3dB" aria-label="3D view of the comparison heart: drag to rotate, scroll to zoom"></canvas></figure>
+      </div>
       <div class="toggles">
         <label><input type="checkbox" id="tSurf" checked> heart surface</label>
         <label><input type="checkbox" id="tVm" checked> membrane voltage</label>
@@ -192,6 +220,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
         <label><input type="checkbox" id="tSkin" checked> chest</label>
         <label><input type="checkbox" id="tSens" checked> sensors</label>
         <label><input type="checkbox" id="tEcg"> ECG electrodes</label>
+        <label><input type="checkbox" id="tAnom" checked> <span class="pin">◎</span> anomaly site</label>
         <span style="margin-left:auto">drag to rotate · scroll to zoom ·
           <button id="vFront">front</button> <button id="vSide">side</button></span>
       </div>
@@ -199,6 +228,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
       <div class="legend"><span>Vm</span><span class="bar" id="vmbar"></span><span>−90 → +30 mV</span>
         <span style="margin-left:14px" id="jlegend">arrows: largest current dipoles (voxel sums)</span>
         <span style="margin-left:14px">surface tint where no Vm: <b style="color:rgb(196,92,84)">LV</b> <b style="color:rgb(92,128,196)">RV</b> <b style="color:rgb(214,160,80)">LA</b> <b style="color:rgb(120,170,120)">RA</b> <b style="color:rgb(150,160,190)">vessels</b></span></div>
+      <div class="anomnote" id="anomNote" hidden></div>
     </div>
     <div class="card">
       <h2>Current dipole <span class="stats" id="dipstat"></span></h2>
@@ -238,12 +268,18 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
     </div>
     <div class="card">
       <h2>Field map at <span id="maptime"></span> <span class="stats" id="mapstat"></span></h2>
+      <div class="toggles" id="mapModeRow" style="margin:0 0 6px"><label>show <select id="mapMode" aria-label="Field map content">
+        <option value="field">field</option><option value="diff">difference: this beat − comparison beat</option></select></label>
+        <span id="mapCmpName"></span></div>
       <canvas class="chart" id="mapc"></canvas>
       <div class="legend"><span>−</span><span class="bar" id="divbar"></span><span>+</span><span>click a sensor to highlight its trace</span></div>
+      <div class="legend" id="mapAnomLeg" hidden><span id="mapAnomLeg1"><b class="pin">✕</b> anomaly site projected onto the sensor plane (circle: lesion radius; depth below the sensors)</span>
+        <span id="mapAnomLeg2"><b class="pin">◯</b> sensor whose signal changes most vs the comparison beat while the anomaly acts</span></div>
     </div>
     <div class="card">
       <h2>Sensor signals <span class="stats" id="trstat"></span></h2>
       <canvas class="chart" id="trc"></canvas>
+      <div class="legend" id="trLeg" hidden><span style="color:var(--accent)">━ highlighted sensor</span><span style="color:var(--sensor)">╍ same sensor, comparison beat</span><span><b class="pin">▮</b> anomaly window</span></div>
     </div>
     <div class="card" id="psdcard">
       <h2>Spectral density and SNR <span class="stats" id="psdstat"></span></h2>
@@ -306,24 +342,39 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
         <label for="aSo">standoff</label><input id="aSo" type="range" min="3" max="60" value="10"><span class="val" id="aSov"></span>
         <label for="aCx">centre ← →</label><input id="aCx" type="range" min="-100" max="60" value="-20"><span class="val" id="aCxv"></span>
         <label for="aCy">centre ↓ ↑</label><input id="aCy" type="range" min="-60" max="100" value="15"><span class="val" id="aCyv"></span>
-        <label for="aNz">noise</label><input id="aNz" type="range" min="1" max="50" value="5"><span class="val" id="aNzv"></span>
+        <label for="aNm">noise</label><select id="aNm" aria-label="Noise model">
+          <option value="rel">white, % of the beat's peak |B| (dataset convention)</option>
+          <option value="white">white sensor noise, fT/√Hz (manual)</option>
+          <option value="meas">measured sensor noise spectrum (CSV)</option></select><span></span>
+        <label for="aNz" class="nzRel">level</label><input id="aNz" class="nzRel" type="range" min="1" max="50" value="5"><span class="val nzRel" id="aNzv"></span>
+        <label for="aNf" class="nzWhite">level</label><input id="aNf" class="nzWhite" type="range" min="1" max="300" value="20"><span class="val nzWhite" id="aNfv"></span>
+        <label for="aCsv" class="nzMeas">noise CSV</label><input id="aCsv" class="nzMeas" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain"><span class="nzMeas"></span>
+        <label for="aAvg">beats averaged</label><input id="aAvg" type="range" min="0" max="10" value="0"><span class="val" id="aAvgv"></span>
       </div>
+      <p class="note" id="aNzNote"></p>
       <div class="row">
         <button class="primary" id="aGo">Recompute for this array</button>
         <button id="aReset">Back to the dataset array</button>
         <label style="color:var(--muted);font-size:13px"><input type="checkbox" id="aNets" checked> include the networks</label>
         <span class="stats" id="aStat"></span>
       </div>
-      <p class="note" id="aNote">Recomputes the physics methods (and the physics-informed networks, when available) for the current beat, in your browser. The truth panel stays the same; the input field and every reconstruction change. Except for the dataset array at its own noise level, the field comes from the 10 mm voxel forward model (slightly optimistic for every method).</p>
+      <p class="note" id="aNote">Recomputes the physics methods (and the physics-informed networks, when available) for the current beat, in your browser. The truth panel stays the same; the input field and every reconstruction change. Except for the dataset array at its own (relative) noise level, the field comes from the 10 mm voxel forward model (slightly optimistic for every method). Sensor noise in fT/√Hz, white or from a measured spectrum (the same CSV as the Viewer's Spectral density card; columns <code>frequency_Hz, asd_fT_per_rtHz</code>), is independent per sensor and coloured in time like the real noise; averaging N aligned beats divides it by √N. The solvers' noise level is its per-sample rms.</p>
     </details>
   </div>
   <div id="invMsg" hidden></div>
   <div id="invBody" hidden>
     <div class="pair">
-      <div class="card"><h2>True currents <span class="stats" id="iTstat"></span></h2><canvas class="v3" id="iTrue" aria-label="True currents, 3D: drag to rotate, scroll to zoom"></canvas></div>
-      <div class="card"><h2><span id="iMname">Reconstruction</span> <span class="stats" id="iRstat"></span></h2><canvas class="v3" id="iRec" aria-label="Reconstructed currents, 3D: drag to rotate, scroll to zoom"></canvas></div>
+      <div class="card"><h2><span class="iRow" id="iRowA"></span>True currents <span class="stats" id="iTstat"></span></h2><canvas class="v3" id="iTrue" aria-label="True currents, 3D: drag to rotate, scroll to zoom"></canvas></div>
+      <div class="card"><h2><span class="iRow" id="iRowA2"></span><span id="iMname">Reconstruction</span> <span class="stats" id="iRstat"></span></h2><canvas class="v3" id="iRec" aria-label="Reconstructed currents, 3D: drag to rotate, scroll to zoom"></canvas></div>
     </div>
+    <div class="pair" id="iPairN" hidden>
+      <div class="card"><h2><span class="iRow">Normal beat · </span>True currents <span class="stats" id="iTstatN"></span></h2><canvas class="v3" id="iTrueN" aria-label="Normal beat, true currents, 3D: drag to rotate, scroll to zoom"></canvas></div>
+      <div class="card"><h2><span class="iRow">Normal beat · </span><span id="iMnameN">Reconstruction</span> <span class="stats" id="iRstatN"></span></h2><canvas class="v3" id="iRecN" aria-label="Normal beat, reconstructed currents, 3D: drag to rotate, scroll to zoom"></canvas></div>
+    </div>
+    <div class="anomnote" id="iAnomNote" hidden style="margin-top:-6px"></div>
     <div class="toggles" style="margin-top:-8px">
+      <label><input type="checkbox" id="iCmp"> compare with the normal beat (same heart)</label>
+      <label><input type="checkbox" id="iAnom" checked> <span class="pin">◎</span> anomaly site</label>
       <label><input type="checkbox" id="iSurf" checked> heart surface</label>
       <label><input type="checkbox" id="iAuto"> scale each panel separately</label>
       <label><input type="checkbox" id="iSens" checked> sensors</label>
@@ -332,9 +383,9 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
     </div>
     <div class="three">
       <div class="card"><h2>Error over the beat <span class="stats" id="iEstat"></span></h2><canvas class="chart" id="ierr"></canvas>
-        <div class="legend"><span style="color:var(--accent)">━ correlation with the true currents (xy), per frame</span><span>┅ true current magnitude</span></div></div>
+        <div class="legend"><span style="color:var(--accent)">━ correlation with the true currents (xy), per frame</span><span>┅ true current magnitude</span><span id="iErrLegN" hidden style="color:var(--sensor)">╍ normal beat, true current magnitude</span><span id="iErrLegA" hidden><b class="pin">▮</b> anomaly window</span></div></div>
       <div class="card"><h2>Measured field (input) <span class="stats" id="iMstat"></span></h2><canvas class="chart" id="imap"></canvas>
-        <div class="legend"><span>−</span><span class="bar" id="idivbar"></span><span>+</span><span>Bz with noise</span></div></div>
+        <div class="legend"><span>−</span><span class="bar" id="idivbar"></span><span>+</span><span>Bz with noise</span><span><b class="pin">✕</b> anomaly site, projected (depth below the sensors)</span></div></div>
     </div>
     <div class="card"><h2>All methods on this beat</h2>
       <table><thead id="iThead"></thead><tbody id="iTbody"></tbody></table>
@@ -518,6 +569,7 @@ i.e. \(h\) above the highest skin point under the array. Default centres for PTB
 <li>crop a fixed window relative to the onset, then normalise each sample by its RMS (shape only, so it is robust to amplitude calibration and distance).</li>
 </ol>
 <p>Training augmentations: amplitude jitter ±10 %, onset jitter ±3 ms, 5 % channel dropout.</p>
+<p><b>Sensor noise in physical units, everywhere.</b> Instead of the SNR-scaled noise above, every algorithm can take the same sensor noise: a manual white level \(n\) (fT/√Hz) or a <b>measured spectrum</b> (the CSV format below), optionally averaged over \(N\) aligned beats (\(A_n/\sqrt N\)). Noise is independent per sensor and coloured in time: white Gaussian samples are filtered in the frequency domain by \(A_n(f)/\sqrt{2\Delta t}\) (log-log interpolated, flat outside the measured band), so their one-sided PSD is \(A_n^2\); the solvers' noise level is the per-sample rms \(\sigma = \sqrt{\int_0^{f_s/2} A_n^2\,df}\). <code>cardiomag/physics/noise.py</code> implements it for the ML anomaly detectors (<code>data.noise</code>, <code>cardiomag-train --noise</code>; <code>cardiomag-eval --noise</code> re-tests a trained detector) and the inverse benchmark (<code>--noise 15fT,noise.csv@16</code>); in this page the Inverse tab's <i>Sensor array</i> panel uses it for the reconstructions, and the anomaly note in the Viewer tab gives the matched-filter SNR of the anomaly's field change (this beat − comparison beat, over the anomaly's window) under the Spectral density card's noise, with the beats needed to detect it.</p>
 <h4 id="m-snr" style="scroll-margin-top:84px">Spectra, SNR and averaging time (Viewer card)</h4>
 <p>All spectra are <b>one-sided</b>: a noise ASD \(A_n(f)\) in fT/√Hz has PSD \(S_n = A_n^2\), and white noise of level \(n\) has per-sample \(\sigma = n\sqrt{f_s/2}\) as above. The beat \(x_k\) (noise-free, fT; a constant baseline, the mean of the first and last 10 ms, removed) has the transform \(X(f) = \Delta t\sum_k x_k e^{-2\pi i f k\Delta t}\), computed by FFT with zero padding to the next power of two \(\ge 4T\) (this only interpolates the spectrum) and no taper (a beat is a transient that starts and ends near baseline). Parseval: \(\sum_k x_k^2\Delta t = \int_0^{f_s/2} 2|X(f)|^2\,df\).</p>
 <p><b>Signal ASD.</b> A simulated source is one beat. A continuous recording of identical beats at heart rate HR has a line spectrum at multiples of HR/60 whose average one-sided PSD is
@@ -549,6 +601,19 @@ with the one-sided \(S_n\) (or the two-sided \(S_n^{(2)} = S_n/2\)). For white n
 <tr><td>long_qt</td><td>\(\text{APD}_0\) increased by 70–120 ms</td></tr>
 <tr><td colspan="2">Heart-failure anatomies are simulated with normal or LBBB conduction and labelled anomalous (structural disease).</td></tr>
 </table>
+<h4>Where the anomaly is (viewer pins)</h4>
+<p>Every simulated beat carries the ground truth of its anomaly from the simulator (<code>cardiomag/sim/anomaly.py</code>), in the body frame of the surfaces and sensors, with the time window in which it acts. The viewer pins it on the 3D heart (voltage and current views), on the field map and on the true and reconstructed currents of the Inverse tab:</p>
+<table>
+<tr><th>Class</th><th>Pin</th><th>Window</th></tr>
+<tr><td>scar, slow_patch</td><td>the lesion sphere (centre and radius)</td><td>QRS / P wave</td></tr>
+<tr><td>ectopic, ectopic_atrial</td><td>the focus</td><td>first 30 ms of the P wave</td></tr>
+<tr><td>ia_block</td><td>Bachmann's bundle connection(s), which no longer conduct</td><td>P wave</td></tr>
+<tr><td>lbbb / rbbb</td><td>the LV septal (central Durrer) / RV breakthrough site that the blocked bundle no longer reaches</td><td>QRS</td></tr>
+<tr><td>av_block</td><td>the AV node</td><td>PR interval</td></tr>
+<tr><td>long_qt</td><td>outline of the whole ventricles (no single site)</td><td>T wave</td></tr>
+<tr><td>heart-failure anatomy</td><td>none: structural, described in words</td><td>QRS</td></tr>
+</table>
+<p>On the field map the site is projected along the chest normal onto the sensor plane (its depth below the sensors is given); this marks where the source lies, not where its field peaks, since the field of a current dipole peaks on either side of it. Where the field <i>changes</i> is shown separately: the viewer computes the comparison beat (by default the same anatomy's healthy beat) on the same sensors and rings the sensor with the largest rms difference over the anomaly's window; "go to anomaly" jumps to the frame where the whole map differs most. The comparison beat has its own random draws (velocities, timing jitter), so small differences remain even where nothing is abnormal. A difference-based estimate of the site from the reconstructed currents was tested on the held-out hearts and is not shown: even with the true currents it misses AV block and RBBB by 40–75 mm, because these anomalies change timing far from where they sit.</p>
 
 <h3 id="m-ml">12. Anomaly detection (ML)</h3>
 <p>Datasets: for each heart, 3–4 array placements with random jitter (whole-beat sets: centre \(\mathcal N(0,25)\) mm, standoff \(+|\mathcal N(0,12)|\) mm, array rotation \(\mathcal N(0,10^\circ)\), heart rotation \(\mathcal N(0,12^\circ)\) per axis). Each placement has its own lead field \(W\), and many activation samples are drawn per class. Splits are by heart, so test hearts are never seen in training.</p>
@@ -820,7 +885,8 @@ async function loadSource(key) {
 
 // ---------------------------------------------------------------- state
 const st = { src: null, t: 0, playing: false, yaw: 0, pitch: 0, zoom: 1, sel: 0,
-  sensors: [], names: [], B: null, noiseB: null, sensorKey: "" };
+  sensors: [], names: [], B: null, noiseB: null, sensorKey: "",
+  cmp: null, cmpOn: false, cmpB: null, cmpNoiseB: null, anom: null };   // cmp: comparison source (default: healthy counterpart)
 
 function skinZ(src, x, y) {
   const sk = src.skin;
@@ -871,6 +937,14 @@ function placeSensors(src) {
 
 // ---------------------------------------------------------------- field computation
 function computeB(src) {
+  st.B = fieldFor(src);
+  st.cmpB = st.cmp && src.kind === "sim" && st.cmp.T === src.T ? fieldFor(st.cmp) : null;   // same sensors
+  addNoise(src);
+  computeECG(src);
+  if (st.cmp && st.cmpB) ecgOf(st.cmp);
+  anomStats();
+}
+function fieldFor(src) {            // B (S x T, pT) at st.sensors
   const a = readArray();
   const S = st.sensors.length, T = src.T;
   const B = new Float32Array(S * T);
@@ -900,9 +974,7 @@ function computeB(src) {
       }
     }
   }
-  st.B = B;
-  addNoise(src);
-  computeECG(src);
+  return B;
 }
 
 // ---------------------------------------------------------------- 12-lead ECG (pseudo-ECG, infinite medium, see physics/ecg.py)
@@ -912,9 +984,10 @@ function ecgElectrodes(src) {
   for (const [k, [x, y, depth]] of Object.entries(E)) out[k] = [x, y, skinZ(src, x, y) - (depth || 0)];
   return out;
 }
-function computeECG(src) {
-  if (!DATA.ecg || src.kind !== "sim") { st.ecg = null; return; }
-  if (src.ecg) { st.ecg = src.ecg; return; }
+function computeECG(src) { st.ecg = ecgOf(src); }
+function ecgOf(src) {
+  if (!DATA.ecg || src.kind !== "sim") return null;
+  if (src.ecg) return src.ecg;
   const V = src.s.n_vox, vox = src.vox, m = src.m, T = src.T, sc = src.s.m_scale / 32767;   // A m
   const k = 1 / (4 * Math.PI * DATA.ecg.sigma) * 1e3, el = ecgElectrodes(src), phi = {};   // infinite medium, mV
   for (const [name, [ex, ey, ez]] of Object.entries(el)) {
@@ -934,19 +1007,26 @@ function computeECG(src) {
   L.aVR = f(t => ra[t] - (la[t] + ll[t]) / 2); L.aVL = f(t => la[t] - (ra[t] + ll[t]) / 2); L.aVF = f(t => ll[t] - (ra[t] + la[t]) / 2);
   for (const v of ["V1", "V2", "V3", "V4", "V5", "V6"]) L[v] = f(t => phi[v][t] - (ra[t] + la[t] + ll[t]) / 3);
   src.ecg = { L, el };
-  st.ecg = src.ecg;
+  return src.ecg;
 }
 function drawECG() {
   const c = $("ecgc"), card = $("ecgcard");
   card.hidden = !st.ecg; if (!st.ecg) return;
   const g = axes(c), dpr = window.devicePixelRatio || 1, W = c.width, H = c.height, L = st.ecg.L, T = st.src.T, tms = tAxis();
+  const O = st.cmpB && st.cmp.ecg ? st.cmp.ecg.L : null, A = st.anom;   // comparison beat, dashed
   let mx = 0.05; for (const k in L) for (let i = 0; i < T; i++) mx = Math.max(mx, Math.abs(L[k][i]));
+  if (O) for (const k in O) for (let i = 0; i < T; i++) mx = Math.max(mx, Math.abs(O[k][i]));
   const cw = W / 4, ch = H / 3, pad = 6 * dpr;
   g.font = `${11 * dpr}px sans-serif`;
   ECG_GRID.forEach((row, r) => row.forEach((name, col) => {
     const x0 = col * cw, y0 = r * ch, X = i => x0 + pad + (cw - 2 * pad) * i / (T - 1), Y = v => y0 + ch / 2 - v / mx * (ch / 2 - pad);
+    if (A && A.a) shadeWindow(g, X(A.win[0]), X(A.win[1]), y0 + 1, y0 + ch - 1);
     g.strokeStyle = css("--grid"); g.lineWidth = dpr; g.strokeRect(x0 + 0.5, y0 + 0.5, cw - 1, ch - 1);
     g.beginPath(); g.moveTo(x0 + pad, Y(0)); g.lineTo(x0 + cw - pad, Y(0)); g.stroke();
+    if (O) {
+      g.strokeStyle = css("--sensor"); g.lineWidth = 1.1 * dpr; g.setLineDash([4 * dpr, 3 * dpr]); g.beginPath();
+      for (let i = 0; i < T; i++) { const y = Y(O[name][i]); i ? g.lineTo(X(i), y) : g.moveTo(X(i), y); } g.stroke(); g.setLineDash([]);
+    }
     g.strokeStyle = css("--ink"); g.lineWidth = 1.3 * dpr; g.beginPath();
     for (let i = 0; i < T; i++) { const y = Y(L[name][i]); i ? g.lineTo(X(i), y) : g.moveTo(X(i), y); } g.stroke();
     g.strokeStyle = css("--accent"); g.lineWidth = dpr; g.beginPath(); g.moveTo(X(st.t), y0 + 3); g.lineTo(X(st.t), y0 + ch - 3); g.stroke();
@@ -955,7 +1035,7 @@ function drawECG() {
   const bar = 1 / mx * (ch / 2 - pad);       // 1 mV calibration bar in the first cell
   if (bar < ch - 2 * pad) { g.strokeStyle = css("--ink"); g.lineWidth = 2 * dpr; g.beginPath(); g.moveTo(cw - pad - 2, ch / 2); g.lineTo(cw - pad - 2, ch / 2 - bar); g.stroke(); }
   const now = ["II", "V1", "V6"].map(k => `${k} ${L[k][st.t].toFixed(2)}`).join(" · ");
-  $("ecgstat").textContent = `· ${tms[st.t]} ms: ${now} mV · ±${mx.toFixed(1)} mV per cell`;
+  $("ecgstat").textContent = `· ${tms[st.t]} ms: ${now} mV · ±${mx.toFixed(1)} mV per cell` + (O ? " · dashed: comparison beat" : "");
 }
 
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
@@ -973,6 +1053,8 @@ function addNoise(src) {
     if (sd > 0) { const u = Math.max(rnd(), 1e-12), v = rnd(); g = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v) * sd; }
     st.noiseB[i] = st.B[i] + g;
   }
+  // the comparison beat gets the same noise realisation, so (this - comparison) stays noise-free
+  st.cmpNoiseB = st.cmpB && st.cmpB.length === st.B.length ? st.cmpB.map((v, i) => v + st.noiseB[i] - st.B[i]) : null;
   computeSpectra(src);
 }
 
@@ -1244,8 +1326,8 @@ function snrLoadText(name, text, col = "median", use = false) {
   return true;
 }
 function snrInit() {
-  const redo = () => { if (st.src) { addNoise(st.src); drawAll(); } };
-  $("snrHr").oninput = $("snrTarget").oninput = () => { if (st.spec) drawPSD(); };
+  const redo = () => { if (st.src) { addNoise(st.src); updateAnomNote(); drawAll(); } if (iv.idx) invSpecLabels(); };
+  $("snrHr").oninput = $("snrTarget").oninput = () => { if (st.spec) drawPSD(); updateAnomNote(); };
   $("snrFile").onchange = e => {
     const file = e.target.files[0]; if (!file) return;
     file.text().then(txt => { if (snrLoadText(file.name, txt)) snrSave(); redo(); });
@@ -1262,7 +1344,7 @@ function snrInit() {
 }
 
 // ---------------------------------------------------------------- 3D view
-const cv = $("view3d"), ctx = cv.getContext("2d");
+const cv = $("view3d"), ctx = cv.getContext("2d"), cvB = $("view3dB"), ctxB = cvB.getContext("2d");
 function fitCanvas(c) {
   const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   if (c.width !== Math.round(r.width * dpr) || c.height !== Math.round(r.height * dpr)) {
@@ -1293,54 +1375,84 @@ function project(p, W, H, scale) {
 }
 function draw3d() {
   const src = st.src; if (!src) return;
-  const dpr = fitCanvas(cv), W = cv.width, H = cv.height;
-  ctx.clearRect(0, 0, W, H);
-  const scale = Math.min(W, H) * 0.78 / (src.extent || 330) * st.zoom;   // fit the heart, then user zoom
+  const two = !!(st.cmpOn && st.cmp && src.kind === "sim");
+  $("v3wrap").classList.toggle("two", two); $("v3cellB").hidden = !two;
+  render3d(cv, ctx, src, { vals: st.noiseB, ecg: st.ecg, other: two ? st.cmp : null, otherVals: two ? st.cmpNoiseB : null });
+  if (two) render3d(cvB, ctxB, st.cmp, { vals: st.cmpNoiseB || st.cmpB, ecg: st.cmp.ecg, other: src, otherVals: st.noiseB, secondary: true });
+}
+function physTop(src, t) {             // largest voxel dipole at frame t (A m)
+  const V = src.s.n_vox, off = t * V * 3, m = src.m; let mx = 0;
+  for (let v = 0; v < V; v++) mx = Math.max(mx, Math.hypot(m[off + 3 * v], m[off + 3 * v + 1], m[off + 3 * v + 2]));
+  return mx * src.s.m_scale / 32767;
+}
+// One 3D panel. view: vals (sensor values, S x T), ecg, other (comparison source: shared scales, ghost pin),
+// secondary (the comparison panel: leaves the legends alone).
+function render3d(canvas, g, src, view) {
+  const dpr = fitCanvas(canvas), W = canvas.width, H = canvas.height, other = view.other;
+  g.clearRect(0, 0, W, H);
+  const ext = other ? Math.max(src.extent || 0, other.extent || 0) : src.extent;   // same scale in both panels
+  const scale = Math.min(W, H) * 0.78 / (ext || 330) * st.zoom;   // fit the heart, then user zoom
+  const t = Math.min(st.t, src.T - 1);
   const surfOn = src.surf && $("tSurf").checked;
   const svOn = surfOn && src.sv && $("tVm").checked;
   let svf = null;
   if (svOn) {
-    const n = src.s.n_sv, f = Math.min(Math.floor(st.t / src.s.disp_every), src.sv.length / n - 1);
+    const n = src.s.n_sv, f = Math.min(Math.floor(t / src.s.disp_every), src.sv.length / n - 1);
     svf = src.sv.subarray(f * n, (f + 1) * n);
   }
-  if (surfOn) drawSurface(src.surf, W, H, scale, svf, ctx, $("scol").value === "j" && src.sv ? surfaceJ(src) : null);
+  const keepLab = st.jlab;
+  if (view.secondary) st.jlab = [];
+  const hasSvO = !!(other && other.surf && other.sv);
+  let sj = null;
+  if (surfOn && $("scol").value === "j" && src.sv) {
+    sj = surfaceJ(src);
+    if (hasSvO) sj = Object.assign({}, sj, { gmax: Math.max(sj.gmax, surfaceJ(other).gmax) });
+  }
+  if (surfOn) drawSurface(src.surf, W, H, scale, svf, g, sj);
   const items = [];
   if (src.kind === "sim") {
-    const n = src.s.n_pts, f = Math.min(Math.floor(st.t / src.s.disp_every), src.vm.length / n - 1);
+    const n = src.s.n_pts, f = Math.min(Math.floor(t / src.s.disp_every), src.vm.length / n - 1);
     if ($("tVm").checked && !svOn) for (let i = 0; i < n; i++) {
       const p = project([src.pts[3 * i], src.pts[3 * i + 1], src.pts[3 * i + 2]], W, H, scale);
       items.push([p[2], 0, p, src.vm[f * n + i]]);
     }
     const mode = $("jmode").value, hasSv = !!(src.surf && src.sv);
     const surfMode = (mode === "surf" || mode === "surfc") && hasSv;
-    $("jmode").querySelector('option[value="surf"]').disabled = !hasSv;
-    $("jmode").querySelector('option[value="surfc"]').disabled = !hasSv;
-    $("jlegend").textContent = !$("tJ").checked ? "" : surfMode
-      ? "arrows: surface-layer currents −σ∇ₛVm on the surface nearest the viewer, smoothed (Gaussian, σ 3 mm) and drawn every ~6 mm (inner cavity walls and the far side hidden; in-surface part only, isotropic σ; for seeing the front, not the field model)"
-      : mode === "all" ? "arrows: every voxel current dipole, same length, colour = strength (fixed scale over the beat)"
-      : "arrows: largest current dipoles (voxel sums)";
+    if (!view.secondary) {
+      $("jmode").querySelector('option[value="surf"]').disabled = !hasSv;
+      $("jmode").querySelector('option[value="surfc"]').disabled = !hasSv;
+      $("jlegend").textContent = !$("tJ").checked ? "" : surfMode
+        ? "arrows: surface-layer currents −σ∇ₛVm on the surface nearest the viewer, smoothed (Gaussian, σ 3 mm) and drawn every ~6 mm (inner cavity walls and the far side hidden; in-surface part only, isotropic σ; for seeing the front, not the field model)"
+        : mode === "all" ? "arrows: every voxel current dipole, same length, colour = strength (fixed scale over the beat)"
+        : "arrows: largest current dipoles (voxel sums)";
+    }
     const colourArrows = (mode === "all") || (mode === "surfc" && hasSv);
     const scolJ = $("scol").value === "j" && hasSv && surfOn;
-    $("jbarrow").hidden = !(($("tJ").checked && colourArrows) || scolJ);
-    st.jlab = [];
-    if (scolJ) st.jlab.push(`surface 0 → ${surfaceJ(src).gmax.toFixed(1)} mV/mm`);
-    queueMicrotask(() => { $("jbarlab").textContent = [...new Set(st.jlab)].join(" · ") + " (fixed over the beat)"; });   // after the arrows below
-    if ($("tJ").checked && surfMode) surfaceCurrents(src, W, H, scale, items, mode === "surfc");
-    else if ($("tJ").checked && mode === "all") allDipoles(src, W, H, scale, items);
+    if (!view.secondary) {
+      $("jbarrow").hidden = !(($("tJ").checked && colourArrows) || scolJ);
+      st.jlab = [];
+      if (scolJ) st.jlab.push(`surface 0 → ${sj.gmax.toFixed(1)} mV/mm` + (other ? " (both panels)" : ""));
+      queueMicrotask(() => { $("jbarlab").textContent = [...new Set(st.jlab)].join(" · ") + " (fixed over the beat)"; });   // after the arrows below
+    }
+    if ($("tJ").checked && surfMode) surfaceCurrents(src, W, H, scale, items, mode === "surfc", hasSvO ? Math.max(surfaceJ(src).gmax, surfaceJ(other).gmax) : 0);
+    else if ($("tJ").checked && mode === "all") allDipoles(src, W, H, scale, items, other ? Math.max(mGmaxPhys(src), mGmaxPhys(other)) : 0);
     else if ($("tJ").checked) {
-      const V = src.s.n_vox, off = st.t * V * 3, mags = [];
+      const V = src.s.n_vox, off = t * V * 3, mags = [], k = src.s.m_scale / 32767;
       for (let v = 0; v < V; v++) { const a = src.m[off + 3 * v], b = src.m[off + 3 * v + 1], c = src.m[off + 3 * v + 2]; mags.push([Math.hypot(a, b, c), v]); }
       mags.sort((a, b) => b[0] - a[0]);
-      const top = mags.slice(0, 70), mmax = Math.max(1, top.length ? top[0][0] : 1);
+      const top = mags.slice(0, 70);
+      let mmax = Math.max(1e-30, top.length ? top[0][0] * k : 1e-30);
+      if (other) mmax = Math.max(mmax, physTop(other, Math.min(st.t, other.T - 1)));   // arrows on a common scale
       for (const [mg, v] of top) {
-        if (mg < mmax * 0.08) break;
+        if (mg * k < mmax * 0.08) break;
         const c0 = [src.vox[3 * v], src.vox[3 * v + 1], src.vox[3 * v + 2]];
-        const L = 16 * mg / mmax, d = [src.m[off + 3 * v] / mg, src.m[off + 3 * v + 1] / mg, src.m[off + 3 * v + 2] / mg];
+        const L = 16 * mg * k / mmax, d = [src.m[off + 3 * v] / mg, src.m[off + 3 * v + 1] / mg, src.m[off + 3 * v + 2] / mg];
         const p0 = project(c0, W, H, scale), p1 = project([c0[0] + d[0] * L, c0[1] + d[1] * L, c0[2] + d[2] * L], W, H, scale);
         items.push([Math.max(p0[2], p1[2]) + 5, 1, p0, p1]);
       }
     }
   }
+  if (view.secondary) st.jlab = keepLab;
   if ($("tSkin").checked && src.skin) {
     const sk = src.skin;
     if (sk.type === "map") {
@@ -1356,38 +1468,47 @@ function draw3d() {
       }
     }
   }
-  if ($("tEcg").checked && st.ecg) for (const [name, p] of Object.entries(st.ecg.el)) {
+  if ($("tEcg").checked && view.ecg) for (const [name, p] of Object.entries(view.ecg.el)) {
     const q = project(p, W, H, scale); items.push([q[2] + 2001, 4, q, name]);
   }
-  if ($("tSens").checked) {
-    const vals = st.noiseB, T = src.T;
-    let mx = 1e-9; for (let s = 0; s < st.sensors.length; s++) mx = Math.max(mx, Math.abs(vals[s * T + st.t]));
-    st.sensors.forEach((p, s) => { const q = project(p, W, H, scale); items.push([q[2] + 2000, 3, q, vals[s * T + st.t] / mx, s]); });
+  if ($("tSens").checked && view.vals) {
+    const vals = view.vals, T = src.T;
+    let mx = 1e-9; for (let s = 0; s < st.sensors.length; s++) mx = Math.max(mx, Math.abs(vals[s * T + t]));
+    if (view.otherVals) for (let s = 0; s < st.sensors.length; s++) mx = Math.max(mx, Math.abs(view.otherVals[s * T + t]));
+    st.sensors.forEach((p, s) => { const q = project(p, W, H, scale); items.push([q[2] + 2000, 3, q, vals[s * T + t] / mx, s]); });
   }
   items.sort((a, b) => a[0] - b[0]);
   const skinCol = css("--muted");
   for (const it of items) {
     if (it[1] === 0) {
       const r = (surfOn ? 0.9 : 1.3) * dpr;
-      ctx.globalAlpha = surfOn ? 0.75 : 1; ctx.fillStyle = vmColor(it[3]); ctx.fillRect(it[2][0] - r, it[2][1] - r, 2 * r, 2 * r); ctx.globalAlpha = 1;
+      g.globalAlpha = surfOn ? 0.75 : 1; g.fillStyle = vmColor(it[3]); g.fillRect(it[2][0] - r, it[2][1] - r, 2 * r, 2 * r); g.globalAlpha = 1;
     }
     else if (it[1] === 1) {
       const [p0, p1] = [it[2], it[3]];
-      ctx.strokeStyle = it[4] || (st.dark ? "#f5f5f4" : "#111"); ctx.lineWidth = 1.4 * dpr;
-      ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+      g.strokeStyle = it[4] || (st.dark ? "#f5f5f4" : "#111"); g.lineWidth = 1.4 * dpr;
+      g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(p1[0], p1[1]); g.stroke();
       const ang = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]), h = 5 * dpr;
-      ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p1[0] - h * Math.cos(ang - .45), p1[1] - h * Math.sin(ang - .45));
-      ctx.lineTo(p1[0] - h * Math.cos(ang + .45), p1[1] - h * Math.sin(ang + .45)); ctx.closePath(); ctx.fillStyle = ctx.strokeStyle; ctx.fill();
-    } else if (it[1] === 2) { ctx.fillStyle = skinCol; ctx.globalAlpha = .28; ctx.fillRect(it[2][0] - dpr, it[2][1] - dpr, 2 * dpr, 2 * dpr); ctx.globalAlpha = 1; }
+      g.beginPath(); g.moveTo(p1[0], p1[1]); g.lineTo(p1[0] - h * Math.cos(ang - .45), p1[1] - h * Math.sin(ang - .45));
+      g.lineTo(p1[0] - h * Math.cos(ang + .45), p1[1] - h * Math.sin(ang + .45)); g.closePath(); g.fillStyle = g.strokeStyle; g.fill();
+    } else if (it[1] === 2) { g.fillStyle = skinCol; g.globalAlpha = .28; g.fillRect(it[2][0] - dpr, it[2][1] - dpr, 2 * dpr, 2 * dpr); g.globalAlpha = 1; }
     else if (it[1] === 4) {
-      ctx.fillStyle = "#16a34a"; ctx.beginPath(); ctx.arc(it[2][0], it[2][1], 4.5 * dpr, 0, 7); ctx.fill();
-      ctx.font = `${10.5 * dpr}px sans-serif`; ctx.fillText(it[3], it[2][0] + 6 * dpr, it[2][1] - 4 * dpr);
+      g.fillStyle = "#16a34a"; g.beginPath(); g.arc(it[2][0], it[2][1], 4.5 * dpr, 0, 7); g.fill();
+      g.font = `${10.5 * dpr}px sans-serif`; g.fillText(it[3], it[2][0] + 6 * dpr, it[2][1] - 4 * dpr);
     }
     else {
-      const r = (it[4] === st.sel ? 6 : 4) * dpr;
-      ctx.fillStyle = divColor(it[3]); ctx.strokeStyle = it[4] === st.sel ? css("--accent") : css("--sensor"); ctx.lineWidth = (it[4] === st.sel ? 2.4 : 1.2) * dpr;
-      ctx.beginPath(); ctx.rect(it[2][0] - r, it[2][1] - r, 2 * r, 2 * r); ctx.fill(); ctx.stroke();
+      const sel = it[4] === st.sel, big = st.anom && it[4] === st.anom.sensor && $("tAnom").checked;
+      const r = (sel ? 6 : 4) * dpr;
+      g.fillStyle = divColor(it[3]); g.strokeStyle = sel ? css("--accent") : css("--sensor"); g.lineWidth = (sel ? 2.4 : 1.2) * dpr;
+      g.beginPath(); g.rect(it[2][0] - r, it[2][1] - r, 2 * r, 2 * r); g.fill(); g.stroke();
+      if (big) { g.strokeStyle = css("--anom"); g.lineWidth = 2 * dpr; g.beginPath(); g.arc(it[2][0], it[2][1], r + 5 * dpr, 0, 7); g.stroke(); }
     }
+  }
+  if ($("tAnom").checked && src.kind === "sim") {          // anomaly pins: this beat's own, and the other beat's as a ghost
+    const now = src.s.t_ms[t], a = anomOf(src), b = other ? anomOf(other) : null;
+    if (a) drawPin(g, a, W, H, scale, dpr, src.surf, { now });
+    if (b && (!a || b.centre_mm !== a.centre_mm) && other.s.surface === src.s.surface)
+      drawPin(g, b, W, H, scale, dpr, src.surf, { ghost: true, now, ghostText: b.kind === "region" ? "same region: repolarises normally here" : "same site: normal here" });
   }
 }
 
@@ -1527,11 +1648,13 @@ function visibleFaces(S, W, H, scale) {
     const i = Math.min(gw - 1, Math.max(0, Math.round(cx / g))), j = Math.min(gh - 1, Math.max(0, Math.round(cy / g)));
     if (cz >= zb[j * gw + i] - 1.5) vis[k] = 1;
   }
-  S.visKey = key; S.vis = vis;
+  S.visKey = key; S.vis = vis; S.zbuf = { zb, gw, gh, g };
   return vis;
 }
-function surfaceCurrents(src, W, H, scale, items, coloured) {
-  const S = src.surf, G = surfaceGeom(S), sj = surfaceJ(src), vis = visibleFaces(S, W, H, scale), cands = [];
+function surfaceCurrents(src, W, H, scale, items, coloured, gmaxCommon = 0) {
+  const S = src.surf, G = surfaceGeom(S), vis = visibleFaces(S, W, H, scale), cands = [];
+  let sj = surfaceJ(src);
+  if (gmaxCommon) sj = Object.assign({}, sj, { gmax: gmaxCommon });   // side by side: one colour scale
   for (let k = 0; k < S.nf; k++) {
     if (!vis[k] || !sj.ok[k] || !(sj.mag[k] > 0.1 * sj.gmax)) continue;    // nearest surface only; calm tissue left out
     cands.push([sj.mag[k], k]);
@@ -1564,22 +1687,27 @@ function surfaceCurrents(src, W, H, scale, items, coloured) {
   }
   st.jlab.push(`surface 0 → ${sj.gmax.toFixed(1)} mV/mm`);
 }
-function allDipoles(src, W, H, scale, items) {
-  const V = src.s.n_vox, m = src.m, off = st.t * V * 3, sc = src.s.m_scale / 32767 * 1e6;   // µA·m
-  if (src.mGmax === undefined) {          // fixed colour scale: 99th percentile of |dipole| over the beat
+function mGmaxPhys(src) {               // fixed colour scale: 99th percentile of |dipole| over the beat (µA·m)
+  const V = src.s.n_vox, m = src.m;
+  if (src.mGmax === undefined) {
     const pk = [];
     for (let t = 0; t < src.T; t += 2) { let mx = 0; const o = t * V * 3; for (let v = 0; v < V; v++) { const a = Math.hypot(m[o + 3 * v], m[o + 3 * v + 1], m[o + 3 * v + 2]); if (a > mx) mx = a; } pk.push(mx); }
     pk.sort((a, b) => a - b); src.mGmax = (pk[Math.floor(pk.length * 0.99)] || 1);
   }
+  return src.mGmax * src.s.m_scale / 32767 * 1e6;
+}
+function allDipoles(src, W, H, scale, items, gmaxCommon = 0) {
+  const V = src.s.n_vox, m = src.m, off = Math.min(st.t, src.T - 1) * V * 3, sc = src.s.m_scale / 32767 * 1e6;   // µA·m
+  const gm = (gmaxCommon || mGmaxPhys(src)) / sc;                    // in int16 units of this source
   for (let v = 0; v < V; v++) {
     const a = m[off + 3 * v], b = m[off + 3 * v + 1], c = m[off + 3 * v + 2], mg = Math.hypot(a, b, c);
-    const x = mg / src.mGmax;
+    const x = mg / gm;
     if (x < 0.03) continue;              // calm voxels left out, like still air on a wind map
     const c0 = [src.vox[3 * v], src.vox[3 * v + 1], src.vox[3 * v + 2]], L = 7;
     const p0 = project(c0, W, H, scale), p1 = project([c0[0] + a / mg * L, c0[1] + b / mg * L, c0[2] + c / mg * L], W, H, scale);
     items.push([Math.max(p0[2], p1[2]) + 5, 1, p0, p1, magColor(x)]);
   }
-  st.jlab.push(`arrows 0 → ${(src.mGmax * sc).toFixed(2)} µA·m per voxel`);
+  st.jlab.push(`arrows 0 → ${(gm * sc).toFixed(2)} µA·m per voxel` + (gmaxCommon ? " (both panels)" : ""));
 }
 function drawSurface(S, W, H, scale, svf, g = ctx, sj = null) {  // svf: Vm per vertex (0..254, 255 = no data) or null
   const n = S.v.length / 3, P = new Float32Array(n * 3);
@@ -1615,74 +1743,315 @@ function drawSurface(S, W, H, scale, svf, g = ctx, sj = null) {  // svf: Vm per 
   }
 }
 
+// ---------------------------------------------------------------- anomaly sites (ground truth from the simulation, cardiomag/sim/anomaly.py)
+function anomOf(src) { return src && src.kind === "sim" ? src.s.anomaly || null : null; }
+function windowIdx(tms, w) {           // first / last frame inside [w0, w1] (at least one frame)
+  let i0 = 0; while (i0 < tms.length - 1 && tms[i0] < w[0]) i0++;
+  let i1 = tms.length - 1; while (i1 > i0 && tms[i1] > w[1]) i1--;
+  return [i0, i1];
+}
+// Where (sensor) and when (frame) the field differs most from the comparison beat, inside the anomaly's window.
+function anomStats() {
+  const src = st.src; st.anom = null;
+  if (!src || src.kind !== "sim") return;
+  const a = anomOf(src) || anomOf(st.cmp), T = src.T, S = st.sensors.length, tms = src.s.t_ms;
+  const out = { a, sensor: -1, frame: -1, rms: 0, dmax: 0, win: a ? windowIdx(tms, a.window_ms) : [0, T - 1] };
+  if (st.cmpB) {
+    const [i0, i1] = out.win, B = st.B, C = st.cmpB;
+    let be = -1;
+    for (let s = 0; s < S; s++) { let e = 0; for (let t = i0; t <= i1; t++) e += (B[s * T + t] - C[s * T + t]) ** 2; if (e > be) { be = e; out.sensor = s; } }
+    out.rms = Math.sqrt(be / (i1 - i0 + 1));
+    be = -1;
+    for (let t = i0; t <= i1; t++) { let e = 0; for (let s = 0; s < S; s++) e += (B[s * T + t] - C[s * T + t]) ** 2; if (e > be) { be = e; out.frame = t; } }
+    for (let i = 0; i < B.length; i++) out.dmax = Math.max(out.dmax, Math.abs(B[i] - C[i]));
+  }
+  st.anom = out;
+}
+function goToAnomaly() {
+  const A = st.anom; if (!A || !A.a) return;
+  st.t = A.frame >= 0 ? A.frame : Math.round((A.win[0] + A.win[1]) / 2);
+  if (A.sensor >= 0) st.sel = A.sensor;
+  st.playing = false; $("play").textContent = "▶";
+  $("time").value = st.t; drawAll();
+}
+function anomNoteHTML(a, extra = "") {
+  const w = a.window_ms;
+  return `<b class="t">◎ ${a.title}</b> — ${a.detail} <span class="w">${a.pin ? `Marked: ${a.pin}. ` : ""}Acts during the ${a.window} ` +
+    `(${w[0].toFixed(0)}–${w[1].toFixed(0)} ms, shaded on the charts).</span>${extra}`;
+}
+function updateAnomNote() {
+  const src = st.src, n = $("anomNote");
+  if (!src || src.kind !== "sim") { n.hidden = true; return; }
+  const a = anomOf(src), c = anomOf(st.cmp), A = st.anom;
+  n.hidden = false;
+  if (!a) {
+    n.innerHTML = `<b class="t">Healthy beat</b> — no anomaly in this heart.` + (c ? ` The comparison beat (${st.cmp.s.title}) has one: <b>${c.title}</b>` +
+      `${st.cmpOn ? ", pinned in the right panel and ghosted here" : "; tick “side by side” in the header to see it"}.` : "");
+    return;
+  }
+  let extra = ` <button id="anomGo" type="button">go to anomaly</button>`;
+  if (A && A.sensor >= 0) extra += `<br><span class="w">In the field: the sensor that changes most against ${st.cmp.s.title} is ` +
+    `<b>${st.names[A.sensor] || A.sensor}</b> (${A.rms.toFixed(2)} pT rms over the window, ringed on the map and in 3D); “go to anomaly” jumps to the frame where the whole map differs most.</span>` +
+    `<br><span class="w">${anomDetectText()}</span>`;
+  else if (!st.cmp) extra += `<br><span class="w">No other beat of this kind to compare the field with.</span>`;
+  n.innerHTML = anomNoteHTML(a, extra);
+  $("anomGo").onclick = goToAnomaly;
+}
+// How detectable the change is under the sensor noise of the Spectral density card (a measured CSV when loaded, else the
+// noise slider): matched-filter SNR of (this beat - comparison beat) restricted to the anomaly window, per sensor, for
+// one beat; beats to average for the card's target SNR. A matched filter is the best linear detector of a known
+// signature in Gaussian noise; with one template per class it is the ideal anomaly detector here.
+function anomDetectText() {
+  const A = st.anom, src = st.src;
+  if (!A || A.sensor < 0 || !st.cmpB) return "";
+  const T = src.T, S = st.sensors.length, dt = snrDt(src), N = snrNfft(T), noise = snrNoise(N, dt);
+  if (!noise) return "Detectability: set a sensor noise level (noise slider) or load a measured noise CSV (Spectral density card) to see how many beats it takes to detect this change.";
+  let best = -1, bs = 0;
+  for (let s = 0; s < S; s++) {
+    const d = new Array(T); for (let t = 0; t < T; t++) d[t] = (st.B[s * T + t] - st.cmpB[s * T + t]) * 1e3;   // fT
+    const r = snrFeature(d, dt, N, A.win, SNR_BANDS.beat, noise.asd);
+    if (r.mf > best) { best = r.mf; bs = s; }
+  }
+  const tgt = +$("snrTarget").value, nb = snrBeats(best, tgt), hr = +$("snrHr").value;
+  const nzt = noise.kind === "meas" ? `the measured noise (${nz.csv.name})` : `white noise of ${noise.level} fT/√Hz`;
+  return `Detectability with ${nzt}: the change reaches a matched-filter SNR of <b>${snrFmt(best)}</b> in one beat at ${st.names[bs] || bs}` +
+    ` → <b>${isFinite(nb) ? nb : "—"} beat${nb === 1 ? "" : "s"}</b> for SNR ${tgt} (${snrFmtT(nb * 60 / hr)} at ${hr} bpm; target and heart rate from the Spectral density card).`;
+}
+function hullOf(P) {                   // 2D convex hull (monotone chain)
+  const pts = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const p of pts) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  up.pop(); lo.pop(); return lo.concat(up);
+}
+function ventVerts(S) {                // vertices of the LV / RV faces (the "region" of a long-QT beat)
+  if (S.ventV) return S.ventV;
+  const set = new Set();
+  for (let k = 0; k < S.nf; k++) { const nm = S.names[S.l[k]]; if (nm === "LV" || nm === "RV") for (let j = 0; j < 3; j++) set.add(S.f[3 * k + j]); }
+  S.ventV = Int32Array.from(set);
+  return S.ventV;
+}
+function frontDepth(S, W, H, scale, x, y) {   // nearest surface depth at screen (x, y), from visibleFaces' z-buffer
+  visibleFaces(S, W, H, scale);
+  const Z = S.zbuf; if (!Z) return -Infinity;
+  const i = Math.round(x / Z.g), j = Math.round(y / Z.g); let best = -Infinity;
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    const ii = i + di, jj = j + dj;
+    if (ii >= 0 && jj >= 0 && ii < Z.gw && jj < Z.gh) best = Math.max(best, Z.zb[jj * Z.gw + ii]);
+  }
+  return best;
+}
+// The pin: a crosshair at the site (a translucent sphere for a lesion, dots for several sites, a dashed outline of
+// the ventricles for a whole-region anomaly) and a labelled callout. Dashed when the site lies behind the visible
+// surface (more than 15 mm under it, i.e. not just inside the wall); grey and dashed as a "ghost" in the other panel.
+// opt: { now (ms), ghost, ghostText, off (mm) }.
+function drawPin(g, a, W, H, scale, dpr, S, opt = {}) {
+  if (!a || !a.centre_mm || a.kind === "anatomy") return;
+  const off = opt.off || [0, 0, 0], col = opt.ghost ? css("--muted") : css("--anom");
+  const P = x => project([x[0] - off[0], x[1] - off[1], x[2] - off[2]], W, H, scale);
+  const on = opt.now !== undefined && opt.now >= a.window_ms[0] && opt.now <= a.window_ms[1];
+  g.save(); g.lineWidth = 2 * dpr; g.strokeStyle = col; g.fillStyle = col;
+  let anchor, behind = false;
+  if (a.kind === "region") {
+    if (!S) { g.restore(); return; }
+    const vv = ventVerts(S), pts = [];
+    for (let i = 0; i < vv.length; i += 2) { const k = vv[i], p = project([S.v[3 * k], S.v[3 * k + 1], S.v[3 * k + 2]], W, H, scale); pts.push([p[0], p[1]]); }
+    if (pts.length < 3) { g.restore(); return; }
+    const hull = hullOf(pts);
+    g.setLineDash([7 * dpr, 5 * dpr]); g.globalAlpha = on ? 1 : 0.65;
+    g.beginPath(); hull.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.stroke();
+    g.setLineDash([]);
+    if (on && !opt.ghost) { g.globalAlpha = 0.07; g.fill(); }
+    g.globalAlpha = 1;
+    anchor = hull.reduce((b, p) => p[0] > b[0] ? p : b, hull[0]);       // rightmost point of the outline
+  } else {
+    const p = P(a.centre_mm);
+    behind = S ? p[2] < frontDepth(S, W, H, scale, p[0], p[1]) - 15 : false;   // > 15 mm under the visible surface: far side
+    const dash = behind || opt.ghost;
+    anchor = p;
+    if (a.kind === "points" && a.points_mm) for (const q of a.points_mm) { const r = P(q); g.beginPath(); g.arc(r[0], r[1], 3.5 * dpr, 0, 7); dash ? g.stroke() : g.fill(); }
+    if (a.kind === "sphere") {
+      const R = a.radius_mm * scale;
+      if (!opt.ghost) { g.globalAlpha = on ? 0.24 : 0.13; g.beginPath(); g.arc(p[0], p[1], R, 0, 7); g.fill(); g.globalAlpha = 1; }
+      if (dash) g.setLineDash([5 * dpr, 4 * dpr]);
+      g.beginPath(); g.arc(p[0], p[1], R, 0, 7); g.stroke(); g.setLineDash([]);
+    }
+    const r = 6 * dpr;
+    if (dash) g.setLineDash([3 * dpr, 2.5 * dpr]);
+    g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.stroke(); g.setLineDash([]);
+    if (!dash) { g.beginPath(); g.arc(p[0], p[1], 2.4 * dpr, 0, 7); g.fill(); }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      g.beginPath(); g.moveTo(p[0] + dx * (r + 2 * dpr), p[1] + dy * (r + 2 * dpr)); g.lineTo(p[0] + dx * (r + 7 * dpr), p[1] + dy * (r + 7 * dpr)); g.stroke();
+    }
+    if (on && !opt.ghost) { g.globalAlpha = 0.5; g.lineWidth = 1.5 * dpr; g.beginPath(); g.arc(p[0], p[1], r + 10 * dpr, 0, 7); g.stroke(); g.globalAlpha = 1; }
+  }
+  const txt = opt.ghost ? (opt.ghostText || "same site") : (a.pin || a.title) + (behind ? " (behind the surface)" : "");
+  g.font = `600 ${11.5 * dpr}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+  const tw = g.measureText(txt).width, pad = 5 * dpr, hh = 18 * dpr, bw = tw + 2 * pad;
+  let lx = anchor[0] + 18 * dpr, ly = anchor[1] - 18 * dpr - hh;
+  if (lx + bw > W - 4 * dpr) lx = anchor[0] - 18 * dpr - bw;
+  lx = Math.max(4 * dpr, Math.min(W - bw - 4 * dpr, lx)); ly = Math.max(4 * dpr, Math.min(H - hh - 4 * dpr, ly));
+  const ex = lx + bw / 2 < anchor[0] ? lx + bw : lx, ey = ly + hh / 2;
+  g.lineWidth = 1.2 * dpr; g.globalAlpha = 0.9; g.beginPath(); g.moveTo(anchor[0], anchor[1]); g.lineTo(ex, ey); g.stroke(); g.globalAlpha = 1;
+  g.fillStyle = st.dark ? "rgba(27,29,33,.92)" : "rgba(255,255,255,.92)"; g.fillRect(lx, ly, bw, hh);
+  g.strokeRect(lx + 0.5, ly + 0.5, bw - 1, hh - 1);
+  g.fillStyle = col; g.textBaseline = "middle"; g.fillText(txt, lx + pad, ey);
+  g.restore();
+}
+// The site on the field map: projected along the chest normal onto the sensor plane (depth in the label).
+function mapPin(g, G, a, dpr, box, sensorZ) {
+  if (!a || !a.centre_mm || a.kind === "anatomy" || a.kind === "region") return;
+  const X = x => G.ox + (x - G.x0) * G.sc, Y = y => G.oy + (G.y1 - y) * G.sc, col = css("--anom");
+  let px = X(a.centre_mm[0]), py = Y(a.centre_mm[1]);
+  const inside = px >= box[0] && px <= box[0] + box[2] && py >= box[1] && py <= box[1] + box[3];
+  px = Math.max(box[0] + 8 * dpr, Math.min(box[0] + box[2] - 8 * dpr, px)); py = Math.max(box[1] + 8 * dpr, Math.min(box[1] + box[3] - 8 * dpr, py));
+  g.save();
+  const halo = st.dark ? "rgba(0,0,0,.75)" : "rgba(255,255,255,.9)";
+  const cross = (x, y, r, w) => { for (const [c, lw] of [[halo, w + 2.5 * dpr], [col, w]]) { g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x - r, y + r); g.lineTo(x + r, y - r); g.stroke(); } };
+  if (a.kind === "sphere" && inside) {
+    g.setLineDash([5 * dpr, 4 * dpr]); g.strokeStyle = col; g.lineWidth = 1.8 * dpr;
+    g.beginPath(); g.arc(px, py, a.radius_mm * G.sc, 0, 7); g.stroke(); g.setLineDash([]);
+  }
+  if (a.kind === "points" && a.points_mm) for (const q of a.points_mm) { const x = X(q[0]), y = Y(q[1]); if (x >= box[0] && x <= box[0] + box[2] && y >= box[1] && y <= box[1] + box[3]) cross(x, y, 3.5 * dpr, 1.6 * dpr); }
+  cross(px, py, 6 * dpr, 2.4 * dpr);
+  const depth = (sensorZ !== undefined ? sensorZ : st.sensors.length ? st.sensors[0][2] : 0) - a.centre_mm[2];
+  const txt = inside ? `site · ${depth.toFixed(0)} mm deep` : "site (off the array)";
+  g.font = `600 ${11 * dpr}px sans-serif`; g.textBaseline = "middle";
+  const tw = g.measureText(txt).width; let tx = px + 10 * dpr;
+  if (tx + tw > box[0] + box[2] - 2 * dpr) tx = px - 10 * dpr - tw;
+  tx = Math.max(box[0] + 2 * dpr, Math.min(box[0] + box[2] - tw - 2 * dpr, tx));
+  g.lineWidth = 3 * dpr; g.strokeStyle = halo; g.strokeText(txt, tx, py - 10 * dpr); g.fillStyle = col; g.fillText(txt, tx, py - 10 * dpr);
+  g.restore();
+}
+function shadeWindow(g, x0, x1, y0, y1) {    // the anomaly's time window on a chart
+  g.save(); g.fillStyle = css("--anom"); g.globalAlpha = 0.1; g.fillRect(Math.min(x0, x1), y0, Math.max(2, Math.abs(x1 - x0)), y1 - y0); g.restore();
+}
+
 // ---------------------------------------------------------------- 2D charts
 function axes(c, pad) {
   const g = c.getContext("2d"); fitCanvas(c);
   g.clearRect(0, 0, c.width, c.height);
   return g;
 }
-function drawMap() {
-  const c = $("mapc"), g = axes(c), dpr = window.devicePixelRatio || 1, W = c.width, H = c.height;
-  const src = st.src, T = src.T, S = st.sensors.length;
+function mapPanel(g, box, vals, gmax, title) {   // one interpolated field map in box [x, y, w, h] (canvas px)
+  const dpr = window.devicePixelRatio || 1, S = st.sensors.length, th = title ? 16 * dpr : 0;
   const xs = st.sensors.map(p => p[0]), ys = st.sensors.map(p => p[1]);
   let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   const padmm = Math.max(10, 0.08 * Math.max(x1 - x0, y1 - y0)); x0 -= padmm; x1 += padmm; y0 -= padmm; y1 += padmm;
-  const sc = Math.min((W - 20 * dpr) / (x1 - x0), (H - 20 * dpr) / (y1 - y0));
-  const ox = (W - sc * (x1 - x0)) / 2, oy = (H - sc * (y1 - y0)) / 2;
-  const vals = []; let mx = 1e-9;
-  for (let s = 0; s < S; s++) { const v = st.noiseB[s * T + st.t]; vals.push(v); mx = Math.max(mx, Math.abs(v)); }
-  // global scale over time for stable colours
-  let gmax = 1e-9; for (let i = 0; i < st.noiseB.length; i++) gmax = Math.max(gmax, Math.abs(st.noiseB[i]));
-  const N = 64, cw = (x1 - x0) / N, ch = (y1 - y0) / N;
+  const sc = Math.min((box[2] - 20 * dpr) / (x1 - x0), (box[3] - th - 20 * dpr) / (y1 - y0));
+  const ox = box[0] + (box[2] - sc * (x1 - x0)) / 2, oy = box[1] + th + (box[3] - th - sc * (y1 - y0)) / 2;
+  const N = 64, cw = (x1 - x0) / N, ch = (y1 - y0) / N, sp = readArray().sp;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = x0 + (i + .5) * cw, y = y0 + (j + .5) * ch;
     let num = 0, den = 0, near = 1e9;
     for (let s = 0; s < S; s++) { const d2 = (x - xs[s]) ** 2 + (y - ys[s]) ** 2 + 1; const w = 1 / (d2 * d2); num += w * vals[s]; den += w; near = Math.min(near, d2); }
-    if (Math.sqrt(near) > 2.2 * Math.max(cw * 6, readArray().sp)) continue;
+    if (Math.sqrt(near) > 2.2 * Math.max(cw * 6, sp)) continue;
     g.fillStyle = divColor(num / den / gmax);
     g.fillRect(ox + (x - x0 - cw / 2) * sc, oy + (y1 - y - ch / 2) * sc, cw * sc + 1, ch * sc + 1);
   }
-  st.mapGeom = { x0, y1, sc, ox, oy };
   for (let s = 0; s < S; s++) {
     const px = ox + (xs[s] - x0) * sc, py = oy + (y1 - ys[s]) * sc, r = (s === st.sel ? 5 : 2.5) * dpr;
     g.fillStyle = s === st.sel ? css("--accent") : css("--ink"); g.globalAlpha = s === st.sel ? 1 : .55;
     g.beginPath(); g.arc(px, py, r, 0, 7); g.fill(); g.globalAlpha = 1;
   }
+  if (title) { g.fillStyle = css("--muted"); g.font = `600 ${11 * dpr}px sans-serif`; g.fillText(title, box[0] + 4 * dpr, box[1] + 11 * dpr); }
+  return { x0, y1, sc, ox, oy, box };
+}
+function drawMap() {
+  const c = $("mapc"), src = st.src, T = src.T, S = st.sensors.length, t = st.t;
+  const hasCmp = !!(st.cmpB && src.kind === "sim");
+  $("mapModeRow").hidden = !hasCmp;
+  if (!hasCmp) $("mapMode").value = "field";
+  const diff = hasCmp && $("mapMode").value === "diff", two = hasCmp && st.cmpOn && !diff;
+  c.classList.toggle("two", two);
+  const g = axes(c), dpr = window.devicePixelRatio || 1, W = c.width, H = c.height, hb = H - 16 * dpr;
+  const at = (arr) => { const v = new Float32Array(S); for (let s = 0; s < S; s++) v[s] = arr[s * T + t]; return v; };
+  const gabs = (...arrs) => { let m = 1e-9; for (const a of arrs) for (let i = 0; i < a.length; i++) m = Math.max(m, Math.abs(a[i])); return m; };
+  const geoms = [], A = st.anom, own = anomOf(src), oth = anomOf(st.cmp);
+  let mx = 0, gmax, stat;
+  if (diff) {
+    const v = new Float32Array(S); for (let s = 0; s < S; s++) { v[s] = st.B[s * T + t] - st.cmpB[s * T + t]; mx = Math.max(mx, Math.abs(v[s])); }
+    gmax = Math.max(1e-9, A ? A.dmax : 1e-9);
+    geoms.push([mapPanel(g, [0, 0, W, hb], v, gmax, ""), own || oth]);
+    stat = `· difference: max |ΔB| now ${mx.toFixed(2)} pT · colour scale ±${gmax.toFixed(1)} pT (noise-free)`;
+  } else if (two) {
+    const a = at(st.noiseB), b = at(st.cmpNoiseB || st.cmpB);
+    gmax = gabs(st.noiseB, st.cmpNoiseB || st.cmpB);
+    for (const v of [a, b]) for (const x of v) mx = Math.max(mx, Math.abs(x));
+    const w = (W - 10 * dpr) / 2;
+    geoms.push([mapPanel(g, [0, 0, w, hb], a, gmax, "this beat"), own]);
+    geoms.push([mapPanel(g, [w + 10 * dpr, 0, w, hb], b, gmax, "comparison"), oth]);
+    stat = `· max |B| now ${mx.toFixed(2)} pT · one colour scale ±${gmax.toFixed(1)} pT for both`;
+  } else {
+    const v = at(st.noiseB); for (const x of v) mx = Math.max(mx, Math.abs(x));
+    gmax = gabs(st.noiseB);   // global scale over time for stable colours
+    geoms.push([mapPanel(g, [0, 0, W, hb], v, gmax, ""), own]);
+    stat = `· max |B| now ${mx.toFixed(2)} pT · colour scale ±${gmax.toFixed(1)} pT`;
+  }
+  const pinsOn = $("tAnom").checked && src.kind === "sim";
+  if (pinsOn) for (const [G, a] of geoms) {
+    mapPin(g, G, a, dpr, G.box);
+    if (A && A.sensor >= 0) {          // the sensor whose signal changes most vs the comparison beat
+      const p = st.sensors[A.sensor], px = G.ox + (p[0] - G.x0) * G.sc, py = G.oy + (G.y1 - p[1]) * G.sc;
+      g.strokeStyle = css("--anom"); g.lineWidth = 2.2 * dpr; g.beginPath(); g.arc(px, py, 9 * dpr, 0, 7); g.stroke();
+    }
+  }
+  const sited = x => x && x.centre_mm && x.kind !== "region" && x.kind !== "anatomy";
+  const leg1 = geoms.some(([, a]) => sited(a)), leg2 = !!(A && A.sensor >= 0);
+  $("mapAnomLeg").hidden = !(pinsOn && (leg1 || leg2));
+  $("mapAnomLeg1").hidden = !leg1; $("mapAnomLeg2").hidden = !leg2;
+  $("mapCmpName").textContent = hasCmp ? `comparison: ${st.cmp.s.title}` : "";
+  st.mapGeom = geoms.map(x => x[0]);
   g.fillStyle = css("--muted"); g.font = `${11 * dpr}px sans-serif`;
-  g.fillText("← patient's right", 8 * dpr, H - 8 * dpr); g.textAlign = "right"; g.fillText("patient's left →", W - 8 * dpr, H - 8 * dpr); g.textAlign = "left";
-  $("mapstat").textContent = `· max |B| now ${mx.toFixed(2)} pT · colour scale ±${gmax.toFixed(1)} pT`;
+  g.fillText("← patient's right", 8 * dpr, H - 4 * dpr); g.textAlign = "right"; g.fillText("patient's left →", W - 8 * dpr, H - 4 * dpr); g.textAlign = "left";
+  $("mapstat").textContent = stat;
 }
 function tAxis() { return st.src.kind === "sim" ? st.src.s.t_ms : st.src.s.t_ms; }
 function drawTraces() {
   const c = $("trc"), g = axes(c), dpr = window.devicePixelRatio || 1, W = c.width, H = c.height;
-  const src = st.src, T = src.T, S = st.sensors.length, t = tAxis();
+  const src = st.src, T = src.T, S = st.sensors.length, t = tAxis(), cmp = st.cmpNoiseB, A = st.anom;
   const L = 46 * dpr, R = 10 * dpr, Tp = 10 * dpr, Bm = 22 * dpr;
   let mx = 1e-9; for (let i = 0; i < st.noiseB.length; i++) mx = Math.max(mx, Math.abs(st.noiseB[i]));
+  if (cmp) for (let i = 0; i < cmp.length; i++) mx = Math.max(mx, Math.abs(cmp[i]));
   const X = i => L + (W - L - R) * i / (T - 1), Y = v => Tp + (H - Tp - Bm) * (0.5 - v / (2 * mx));
+  if (A && A.a) shadeWindow(g, X(A.win[0]), X(A.win[1]), Tp, H - Bm);
   g.strokeStyle = css("--grid"); g.lineWidth = dpr; g.beginPath(); g.moveTo(L, Y(0)); g.lineTo(W - R, Y(0)); g.stroke();
   g.globalAlpha = .35; g.strokeStyle = css("--muted"); g.lineWidth = .8 * dpr;
   for (let s = 0; s < S; s++) { if (s === st.sel) continue; g.beginPath(); for (let i = 0; i < T; i++) { const y = Y(st.noiseB[s * T + i]); i ? g.lineTo(X(i), y) : g.moveTo(X(i), y); } g.stroke(); }
-  g.globalAlpha = 1; g.strokeStyle = css("--accent"); g.lineWidth = 2 * dpr; g.beginPath();
+  g.globalAlpha = 1;
+  if (cmp) {
+    g.strokeStyle = css("--sensor"); g.lineWidth = 1.6 * dpr; g.setLineDash([5 * dpr, 3 * dpr]); g.beginPath();
+    for (let i = 0; i < T; i++) { const y = Y(cmp[st.sel * T + i]); i ? g.lineTo(X(i), y) : g.moveTo(X(i), y); } g.stroke(); g.setLineDash([]);
+  }
+  g.strokeStyle = css("--accent"); g.lineWidth = 2 * dpr; g.beginPath();
   for (let i = 0; i < T; i++) { const y = Y(st.noiseB[st.sel * T + i]); i ? g.lineTo(X(i), y) : g.moveTo(X(i), y); } g.stroke();
   g.strokeStyle = css("--ink"); g.lineWidth = dpr; g.beginPath(); g.moveTo(X(st.t), Tp); g.lineTo(X(st.t), H - Bm); g.stroke();
   g.fillStyle = css("--muted"); g.font = `${11 * dpr}px sans-serif`;
   g.fillText(`+${mx.toFixed(1)} pT`, 2, Tp + 8 * dpr); g.fillText(`−${mx.toFixed(1)}`, 2, H - Bm);
   g.fillText(`${t[0]} ms`, L, H - 6 * dpr); g.textAlign = "right"; g.fillText(`${t[T - 1]} ms`, W - R, H - 6 * dpr); g.textAlign = "left";
-  $("trstat").textContent = `· ${S} sensors · highlighted: ${st.names[st.sel] || st.sel} (${st.noiseB[st.sel * T + st.t].toFixed(2)} pT)`;
+  $("trLeg").hidden = !(cmp || (A && A.a));
+  $("trstat").textContent = `· ${S} sensors · highlighted: ${st.names[st.sel] || st.sel} (${st.noiseB[st.sel * T + st.t].toFixed(2)} pT` +
+    (cmp ? `; comparison ${cmp[st.sel * T + st.t].toFixed(2)} pT)` : ")");
 }
 function drawDipole() {
   const c = $("dipc"), g = axes(c), dpr = window.devicePixelRatio || 1, W = c.width, H = c.height;
   const src = st.src;
   if (src.kind !== "sim") { g.fillStyle = css("--muted"); g.font = `${12 * dpr}px sans-serif`; g.fillText("measured source: no current data", 10 * dpr, 24 * dpr); $("dipstat").textContent = ""; return; }
-  const d = src.s.dipole_uAm, T = d.length, mx = Math.max(...d) || 1;
+  const d = src.s.dipole_uAm, T = d.length, o = st.cmpB ? st.cmp.s.dipole_uAm : null, mx = Math.max(...d, ...(o || [])) || 1;
   const X = i => 10 * dpr + (W - 20 * dpr) * i / (T - 1), Y = v => H - 8 * dpr - (H - 18 * dpr) * v / mx;
+  if (st.anom && st.anom.a) shadeWindow(g, X(st.anom.win[0]), X(st.anom.win[1]), 2, H - 2);
+  if (o) {
+    g.strokeStyle = css("--sensor"); g.lineWidth = 1.4 * dpr; g.setLineDash([5 * dpr, 3 * dpr]); g.beginPath();
+    for (let i = 0; i < T; i++) i ? g.lineTo(X(i), Y(o[i])) : g.moveTo(X(i), Y(o[i])); g.stroke(); g.setLineDash([]);
+  }
   g.strokeStyle = css("--ink"); g.lineWidth = 1.6 * dpr; g.beginPath();
   for (let i = 0; i < T; i++) i ? g.lineTo(X(i), Y(d[i])) : g.moveTo(X(i), Y(d[i])); g.stroke();
   g.strokeStyle = css("--accent"); g.beginPath(); g.moveTo(X(st.t), 4); g.lineTo(X(st.t), H - 4); g.stroke();
-  $("dipstat").textContent = `· |P| = ${d[st.t].toFixed(2)} µA·m (peak ${mx.toFixed(2)})`;
+  $("dipstat").textContent = `· |P| = ${d[st.t].toFixed(2)} µA·m (peak ${Math.max(...d).toFixed(2)})` + (o ? ` · comparison (dashed) ${o[st.t].toFixed(2)}` : "");
 }
 function drawAll() {
-  if (!st.src) return;
+  if (!st.src || !st.noiseB) return;
   draw3d(); drawMap(); drawTraces(); drawDipole(); drawECG(); drawPSD();
   const t = tAxis()[st.t];
   $("tlabel").textContent = `${t} ms`; $("maptime").textContent = `${t} ms`;
@@ -1710,16 +2079,51 @@ function presetDefaults() {
 }
 function recompute() {
   if (!st.src) return;
-  setLabels(); placeSensors(st.src); computeB(st.src); drawAll();
+  setLabels(); placeSensors(st.src); computeB(st.src); updateAnomNote(); drawAll();
   const a = readArray();
   $("arraynote").textContent = st.src.kind === "meas"
     ? "Measured recording: sensor positions are the real layout, shown on the S1 chest for orientation; the array controls are fixed."
     : `${st.sensors.length} sensors, plane ${(st.sensors[0][2]).toFixed(0)} mm in front of the tissue centroid (${a.so} mm above the highest skin point under the array). Positions are relative to the heart centroid: x = patient's left, y = superior.`;
 }
+// ---------------------------------------------------------------- side-by-side comparison (default: the healthy counterpart)
+function isHealthySrc(s) { return (s.label === "healthy" || s.label === "normal") && s.group !== "heart_failure"; }
+function cmpDefault(i) {
+  const s = DATA.sources[i];
+  const cands = DATA.sources.map((_, j) => j).filter(j => j !== i && DATA.sources[j].kind === s.kind);
+  if (!cands.length) return -1;
+  if (isHealthySrc(s)) {                // a healthy beat: compare with an anomaly on the same anatomy
+    const an = cands.find(j => DATA.sources[j].anomaly && DATA.sources[j].surface === s.surface);
+    if (an !== undefined) return an;
+  }
+  const score = j => { const x = DATA.sources[j]; return (isHealthySrc(x) ? 4 : 0) + (x.surface === s.surface ? 2 : 0) + (x.skin === s.skin ? 1 : 0); };
+  return cands.sort((a, b) => score(b) - score(a))[0];
+}
+function fillCmpSelect() {
+  const sel = $("cmpSrc"), key = $("src").value;
+  sel.innerHTML = "";
+  if (!key.startsWith("sim:")) { $("cmpCtl").hidden = true; return; }
+  const i = +key.slice(4), s = DATA.sources[i];
+  const opts = DATA.sources.map((_, j) => j).filter(j => j !== i && DATA.sources[j].kind === s.kind);
+  $("cmpCtl").hidden = !opts.length;
+  for (const j of opts) {
+    const o = document.createElement("option"), x = DATA.sources[j];
+    o.value = `sim:${j}`; o.textContent = (isHealthySrc(x) ? "healthy · " : "") + x.title; sel.appendChild(o);
+  }
+  const d = cmpDefault(i); if (d >= 0) sel.value = `sim:${d}`;
+}
+function updateCaptions() {
+  const pill = s => s.anomaly ? ` <span class="pin">◎ ${s.anomaly.title}</span>` : " <span>(no anomaly)</span>";
+  $("v3capA").innerHTML = st.src && st.src.kind === "sim" ? `<b>This beat</b> · ${st.src.s.title}${pill(st.src.s)}` : "";
+  $("v3capB").innerHTML = st.cmp ? `<b>Comparison</b> · ${st.cmp.s.title}${pill(st.cmp.s)}` : "";
+}
 async function selectSource() {
   $("loading").style.display = "grid";
   const key = $("src").value;
-  st.src = await loadSource(key);
+  const src = await loadSource(key);
+  fillCmpSelect();
+  const cmp = src.kind === "sim" && $("cmpSrc").value ? await loadSource($("cmpSrc").value) : null;
+  st.src = src; st.cmp = cmp; st.B = st.noiseB = st.cmpB = st.cmpNoiseB = null;   // set together: no redraw sees a half-loaded pair
+  updateCaptions();
   st.t = 0; $("time").max = st.src.T - 1; $("time").value = 0;
   if (st.src.kind === "meas") { st.t = Math.max(0, st.src.s.t_ms.indexOf(st.src.s.p_onset - (st.src.s.p_onset % 2))); $("time").value = st.t; }
   $("title3d").innerHTML = st.src.kind === "sim" ? `${st.src.s.title} <span class="pill">${st.src.s.label}</span>` : st.src.s.title;
@@ -1773,7 +2177,7 @@ function init() {
   $("time").oninput = e => { st.t = +e.target.value; drawAll(); };
   $("play").onclick = () => { st.playing = !st.playing; $("play").textContent = st.playing ? "❚❚" : "▶"; if (st.playing) tick(); };
   for (const id of ["nx", "ny", "sp", "cx", "cy", "so", "rot", "comp"]) $(id).oninput = () => recompute();
-  $("noise").oninput = () => { setLabels(); addNoise(st.src); drawAll(); };
+  $("noise").oninput = () => { setLabels(); addNoise(st.src); updateAnomNote(); drawAll(); };
   $("preset").onchange = () => { presetDefaults(); recompute(); };
   $("reset").onclick = () => { presetDefaults(); recompute(); };
   /*DOWNLOAD*/if ($("export")) $("export").onclick = exportCSV;/*/DOWNLOAD*/
@@ -1786,6 +2190,15 @@ function init() {
     } else show("Select and copy below");
   };
   for (const id of ["tSurf", "tVm", "tJ", "jmode", "scol", "tSkin", "tSens", "tEcg"]) $(id).onchange = draw3d;
+  $("tAnom").onchange = drawAll;
+  $("mapMode").onchange = drawMap;
+  $("cmpOn").onchange = () => { st.cmpOn = $("cmpOn").checked; updateCaptions(); updateAnomNote(); drawAll(); };
+  $("cmpSrc").onchange = async () => {
+    $("loading").style.display = "grid";
+    const cmp = await loadSource($("cmpSrc").value);
+    $("loading").style.display = "none";
+    st.cmp = cmp; updateCaptions(); recompute();
+  };
   $("jbar").style.background = `linear-gradient(90deg, ${[0, .25, .5, .75, 1].map(magColor).join(",")})`;
   if (DATA.ecg) $("ecgsig").textContent = DATA.ecg.sigma;
   $("vFront").onclick = () => { st.yaw = 0; st.pitch = 0; draw3d(); };
@@ -1794,16 +2207,18 @@ function init() {
     const cur = document.documentElement.dataset.theme || (st.dark ? "dark" : "light");
     document.documentElement.dataset.theme = cur === "dark" ? "light" : "dark";
   };
-  let drag = null;
-  cv.onpointerdown = e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); cv.style.cursor = "grabbing"; };
-  cv.onpointermove = e => { if (!drag) return; st.yaw += (e.clientX - drag[0]) * 0.01; st.pitch = Math.max(-1.5, Math.min(1.5, st.pitch + (e.clientY - drag[1]) * 0.01)); drag = [e.clientX, e.clientY]; draw3d(); };
-  cv.onpointerup = () => { drag = null; cv.style.cursor = "grab"; };
-  cv.onwheel = e => { e.preventDefault(); st.zoom = Math.max(.4, Math.min(5, st.zoom * Math.exp(-e.deltaY * 0.001))); draw3d(); };
+  for (const c of [cv, cvB]) {          // one camera for both panels
+    let drag = null;
+    c.onpointerdown = e => { drag = [e.clientX, e.clientY]; c.setPointerCapture(e.pointerId); c.style.cursor = "grabbing"; };
+    c.onpointermove = e => { if (!drag) return; st.yaw += (e.clientX - drag[0]) * 0.01; st.pitch = Math.max(-1.5, Math.min(1.5, st.pitch + (e.clientY - drag[1]) * 0.01)); drag = [e.clientX, e.clientY]; draw3d(); };
+    c.onpointerup = () => { drag = null; c.style.cursor = "grab"; };
+    c.onwheel = e => { e.preventDefault(); st.zoom = Math.max(.4, Math.min(5, st.zoom * Math.exp(-e.deltaY * 0.001))); draw3d(); };
+  }
   $("mapc").onclick = e => {
-    const g = st.mapGeom; if (!g) return; const r = $("mapc").getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    const gs = st.mapGeom; if (!gs || !gs.length) return; const r = $("mapc").getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
     const px = (e.clientX - r.left) * dpr, py = (e.clientY - r.top) * dpr;
     let best = 0, bd = 1e18;
-    st.sensors.forEach((p, s) => { const d = ((g.ox + (p[0] - g.x0) * g.sc) - px) ** 2 + ((g.oy + (g.y1 - p[1]) * g.sc) - py) ** 2; if (d < bd) { bd = d; best = s; } });
+    for (const g of gs) st.sensors.forEach((p, s) => { const d = ((g.ox + (p[0] - g.x0) * g.sc) - px) ** 2 + ((g.oy + (g.y1 - p[1]) * g.sc) - py) ** 2; if (d < bd) { bd = d; best = s; } });
     st.sel = best; drawAll();
   };
   window.addEventListener("resize", drawAll);
@@ -1872,10 +2287,14 @@ async function invOpen() {
   ms.onchange = () => { iv.meth = ms.value; invTable(); invDraw(); };
   $("iTime").oninput = e => { iv.t = +e.target.value; invDraw(); };
   $("iPlay").onclick = () => { iv.playing = !iv.playing; $("iPlay").textContent = iv.playing ? "❚❚" : "▶"; if (iv.playing) invTick(); };
-  $("iSurf").onchange = invDraw; $("iAuto").onchange = invDraw; $("iSens").onchange = invDraw;
+  $("iSurf").onchange = invDraw; $("iAuto").onchange = invDraw; $("iSens").onchange = invDraw; $("iAnom").onchange = invDraw;
+  $("iCmp").onchange = async () => {
+    if (invCmpOn() && iv.custom && !iv.customN) { invDraw(); $("aGo").disabled = true; try { iv.customN = await invSolveFor(iv.cmp.beat, iv.cmp.V, iv.spec, "normal beat: "); } finally { $("aGo").disabled = false; } invAfterCustom(); }
+    else invDraw();
+  };
   $("iFront").onclick = () => { st.yaw = 0; st.pitch = 0; invDraw(); };
   $("iSide").onclick = () => { st.yaw = -Math.PI / 2; st.pitch = 0; invDraw(); };
-  for (const c of [$("iTrue"), $("iRec")]) {
+  for (const c of [$("iTrue"), $("iRec"), $("iTrueN"), $("iRecN")]) {
     let drag = null;
     c.onpointerdown = e => { drag = [e.clientX, e.clientY]; c.setPointerCapture(e.pointerId); c.style.cursor = "grabbing"; };
     c.onpointermove = e => { if (!drag) return; st.yaw += (e.clientX - drag[0]) * 0.01; st.pitch = Math.max(-1.5, Math.min(1.5, st.pitch + (e.clientY - drag[1]) * 0.01)); drag = [e.clientX, e.clientY]; invDraw(); };
@@ -1911,23 +2330,29 @@ async function invHeart() {
   bs.value = k >= 0 ? k : 0;
   await invBeat();
 }
+async function invLoadBeat(b) {
+  let buf = iv.files.get(b.file);
+  if (!buf) {
+    const r = await fetch(INV_BASE + b.file);
+    if (!r.ok) throw new Error(`${b.file}: HTTP ${r.status}`);
+    buf = await gunzipMaybe(await r.arrayBuffer());
+    iv.files.set(b.file, buf);
+  }
+  const V = {};
+  for (const [k, L] of Object.entries(b.layout)) {
+    const n = L.shape.reduce((a, c) => a * c, 1);
+    V[k] = new (L.dtype === "int8" ? Int8Array : Float32Array)(buf, L.off, n);
+  }
+  return V;
+}
 async function invBeat() {
   const b = iv.H.beats[+$("iBeat").value];
   $("loading").style.display = "grid";
   try {
-    let buf = iv.files.get(b.file);
-    if (!buf) {
-      const r = await fetch(INV_BASE + b.file);
-      if (!r.ok) throw new Error(`${b.file}: HTTP ${r.status}`);
-      buf = await gunzipMaybe(await r.arrayBuffer());
-      iv.files.set(b.file, buf);
-    }
-    const V = {};
-    for (const [k, L] of Object.entries(b.layout)) {
-      const n = L.shape.reduce((a, c) => a * c, 1);
-      V[k] = new (L.dtype === "int8" ? Int8Array : Float32Array)(buf, L.off, n);
-    }
-    iv.beat = b; iv.V = V;
+    iv.beat = b; iv.V = await invLoadBeat(b);
+    const nb = iv.H.beats.find(x => x.label === "normal");          // the same heart's normal beat, for the comparison
+    iv.cmp = nb && nb !== b ? { beat: nb, V: await invLoadBeat(nb) } : null;
+    iv.customN = null;
   } catch (e) {
     invMsg(`Could not load the reconstruction (${e.message}).`);
     $("loading").style.display = "none"; return;
@@ -1937,7 +2362,30 @@ async function invBeat() {
   $("iTime").max = T - 1;
   if (!iv.tSet) { iv.t = b.energy.indexOf(Math.max(...b.energy)); iv.tSet = true; }
   iv.t = Math.min(iv.t, T - 1); $("iTime").value = iv.t;
+  $("iCmp").disabled = !iv.cmp;
+  invAnomNote();
   if (iv.spec) await invRecompute(); else { invTable(); invDraw(); }
+}
+function invCmpOn() { return $("iCmp").checked && !!iv.cmp; }
+function invCmpV() { return iv.custom ? (iv.customN ? iv.customN.V : null) : iv.cmp ? iv.cmp.V : null; }
+function invAnomNote() {
+  const a = iv.beat.anomaly, n = $("iAnomNote");
+  n.hidden = !a;
+  if (!a) return;
+  n.innerHTML = anomNoteHTML(a, ` <button id="iAnomGo" type="button">go to anomaly</button><br><span class="w">The site is ground truth from the simulation, ` +
+    `pinned on the true and the reconstructed currents; ${iv.cmp ? "tick “compare with the normal beat” to see the same heart without the anomaly underneath." : ""}</span>`);
+  $("iAnomGo").onclick = invGoToAnomaly;
+}
+function invGoToAnomaly() {          // the frame in the window where the true currents differ most from the normal beat
+  const a = iv.beat.anomaly; if (!a) return;
+  const tm = iv.H.t_ms, [i0, i1] = windowIdx(tm, a.window_ms);
+  let best = Math.round((i0 + i1) / 2);
+  if (iv.cmp) {
+    const qa = iv.V["truth.q"], sa = iv.V["truth.s"], qn = iv.cmp.V["truth.q"], sn = iv.cmp.V["truth.s"], P = 3 * iv.H.n_vox;
+    let be = -1;
+    for (let t = i0; t <= i1; t++) { let e = 0; for (let p = 0; p < P; p++) e += (qa[t * P + p] * sa[t] - qn[t * P + p] * sn[t]) ** 2; if (e > be) { be = e; best = t; } }
+  }
+  iv.t = best; $("iTime").value = best; iv.playing = false; $("iPlay").textContent = "▶"; invDraw();
 }
 function invPhase(ms) {
   const p = iv.beat.phase;   // P onset, QRS onset, QRS end, T end
@@ -1946,18 +2394,25 @@ function invPhase(ms) {
   if (ms >= p[2] && ms <= p[3]) return "ST–T";
   return "rest";
 }
-function invPanel(cv, key, col, ref) {
+function invMax(V, key) {             // largest voxel current at the current frame
+  const q = V && V[key + ".q"], s = V && V[key + ".s"]; if (!q) return 0;
+  const K = iv.H.n_vox, off = iv.t * K * 3; let mx = 0;
+  for (let v = 0; v < K; v++) mx = Math.max(mx, Math.hypot(q[off + 3 * v], q[off + 3 * v + 1], q[off + 3 * v + 2]));
+  return mx * s[iv.t];
+}
+function invPanel(cv, V, key, col, ref, pin) {
   const g = cv.getContext("2d"), dpr = fitCanvas(cv), W = cv.width, H = cv.height;
   g.clearRect(0, 0, W, H);
   const G = iv.G, scale = Math.min(W, H) * 0.92 / (G.extent || 200) * iv.zoom;
   if ($("iSurf").checked) drawSurface(G.surf, W, H, scale, null, g);
+  const drawPins = () => { if (pin && pin.a && $("iAnom").checked) drawPin(g, pin.a, W, H, scale, dpr, G.surf, { off: G.c, ghost: pin.ghost, ghostText: pin.ghostText, now: iv.H.t_ms[iv.t] }); };
   if ($("iSens").checked) {
     g.fillStyle = css("--sensor"); g.globalAlpha = 0.8;
     for (const p of invSliderSens()) { const r = project([p[0] - G.c[0], p[1] - G.c[1], p[2] - G.c[2]], W, H, scale); g.fillRect(r[0] - 2 * dpr, r[1] - 2 * dpr, 4 * dpr, 4 * dpr); }
     g.globalAlpha = 1;
   }
-  const q = invV()[key + ".q"], s = invV()[key + ".s"];
-  if (!q) return 0;
+  const q = V && V[key + ".q"], s = V && V[key + ".s"];
+  if (!q) { drawPins(); return 0; }
   const K = iv.H.n_vox, off = iv.t * K * 3, sc = s[iv.t], vox = G.vox, mags = [];
   for (let v = 0; v < K; v++) mags.push([Math.hypot(q[off + 3 * v], q[off + 3 * v + 1], q[off + 3 * v + 2]) * sc, v]);
   mags.sort((a, b) => b[0] - a[0]);
@@ -1979,6 +2434,7 @@ function invPanel(cv, key, col, ref) {
     g.lineTo(p1[0] - h * Math.cos(ang + .45), p1[1] - h * Math.sin(ang + .45)); g.closePath(); g.fill();
   }
   g.globalAlpha = 1;
+  drawPins();
   return mmax;
 }
 function invErr() {
@@ -1989,6 +2445,8 @@ function invErr() {
   const ph = b.phase;
   for (const [a, z, col] of [[ph[0], ph[1], "--grid"], [ph[1], ph[2], "--accent-soft"], [ph[2], ph[3], "--grid"]])
     if (isFinite(a) && isFinite(z)) { g.fillStyle = css(col); g.fillRect(X(a), Tp, X(z) - X(a), H - Tp - Bm); }
+  if (b.anomaly) shadeWindow(g, X(b.anomaly.window_ms[0]), X(b.anomaly.window_ms[1]), Tp, H - Bm);
+  $("iErrLegA").hidden = !b.anomaly; $("iErrLegN").hidden = !iv.cmp;
   g.fillStyle = css("--muted"); g.font = `${10.5 * dpr}px sans-serif`; g.textAlign = "center";
   for (const [a, z, n] of [[ph[0], ph[1], "P"], [ph[1], ph[2], "QRS"], [ph[2], ph[3], "T"]]) if (isFinite(a) && isFinite(z)) g.fillText(n, (X(a) + X(z)) / 2, Tp + 11 * dpr);
   g.textAlign = "left";
@@ -1996,6 +2454,11 @@ function invErr() {
   for (const v of [0, 0.5, 1]) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - R, Y(v)); g.stroke(); g.fillText(v.toFixed(1), 4 * dpr, Y(v) + 4 * dpr); }
   g.setLineDash([4 * dpr, 3 * dpr]); g.strokeStyle = css("--muted"); g.lineWidth = 1.2 * dpr; g.beginPath();
   for (let i = 0; i < T; i++) { const y = Y(E[i]); i ? g.lineTo(X(tm[i]), y) : g.moveTo(X(tm[i]), y); } g.stroke(); g.setLineDash([]);
+  if (iv.cmp) {                        // the normal beat's true current magnitude, on the same (normalised) scale
+    const EN = iv.cmp.beat.energy;
+    g.setLineDash([2 * dpr, 3 * dpr]); g.strokeStyle = css("--sensor"); g.lineWidth = 1.4 * dpr; g.beginPath();
+    for (let i = 0; i < T; i++) { const y = Y(EN[i]); i ? g.lineTo(X(tm[i]), y) : g.moveTo(X(tm[i]), y); } g.stroke(); g.setLineDash([]);
+  }
   if (cc) {
     g.strokeStyle = css("--accent"); g.lineWidth = 2 * dpr; g.beginPath(); let on = false;
     for (let i = 0; i < T; i++) {
@@ -2023,6 +2486,7 @@ function invMap() {
     g.fillStyle = divColor(v / gmax);
     g.fillRect(ox + (xs[s] - pitch / 2 - x0) * sc, oy + (y1 - ys[s] - pitch / 2) * sc, pitch * sc - dpr, pitch * sc - dpr);
   }
+  if ($("iAnom").checked && iv.beat.anomaly) mapPin(g, { x0, y1, sc, ox, oy }, iv.beat.anomaly, dpr, [ox, oy, (x1 - x0) * sc, (y1 - y0) * sc], S[0][2]);
   g.fillStyle = css("--muted"); g.font = `${11 * dpr}px sans-serif`;
   g.fillText("← patient's right", ox, H - 6 * dpr); g.textAlign = "right"; g.fillText("patient's left →", W - ox, H - 6 * dpr); g.textAlign = "left";
   $("iMstat").textContent = `· max |B| now ${mx.toFixed(1)} pT · scale ±${gmax.toFixed(1)} pT`;
@@ -2054,15 +2518,29 @@ function invTable() {
 }
 function invDraw() {
   if (!iv.V || $("inv").hidden) return;
-  const tm = iv.H.t_ms[iv.t], auto = $("iAuto").checked;
-  const ink = st.dark ? "#f5f5f4" : "#1d1f23", acc = css("--accent");
-  const mt = invPanel($("iTrue"), "truth", ink, 0);
-  invPanel($("iRec"), iv.meth, acc, auto ? 0 : mt);
+  const tm = iv.H.t_ms[iv.t], auto = $("iAuto").checked, two = invCmpOn(), VN = two ? invCmpV() : null;
+  const ink = st.dark ? "#f5f5f4" : "#1d1f23", acc = css("--accent"), a = iv.beat.anomaly;
+  $("iPairN").hidden = !two;
+  const lab = INV_NICE[iv.beat.label] || iv.beat.label;
+  $("iRowA").textContent = two ? `${lab} · ` : ""; $("iRowA2").textContent = two ? `${lab} · ` : "";
+  const pinA = a ? { a } : null, pinN = a ? { a, ghost: true, ghostText: a.kind === "region" ? "same region: repolarises normally here" : "same site: normal here" } : null;
+  // one arrow scale: the true currents at this frame (both beats when comparing), unless each panel is scaled separately
+  const ref = Math.max(invMax(invV(), "truth"), two ? invMax(VN, "truth") : 0);
+  invPanel($("iTrue"), invV(), "truth", ink, two && !auto ? ref : 0, pinA);
+  invPanel($("iRec"), invV(), iv.meth, acc, auto ? 0 : ref, pinA);
   $("iMname").textContent = INV_MNAME[iv.meth] || iv.meth;
   $("iTlabel").textContent = `${tm} ms`;
   $("iTstat").textContent = `· ${tm} ms · ${invPhase(tm)}`;
   const cc = invV()[iv.meth + ".cc"], rel = invV()[iv.meth + ".rel"];
   $("iRstat").textContent = cc && iv.beat.energy[iv.t] >= 0.02 ? `· this frame: corr ${cc[iv.t].toFixed(2)}, rel. err ${rel[iv.t].toFixed(2)}` : "· this frame: (little current)";
+  if (two) {
+    invPanel($("iTrueN"), VN, "truth", ink, auto ? 0 : ref, pinN);
+    invPanel($("iRecN"), VN, iv.meth, acc, auto ? 0 : ref, pinN);
+    $("iMnameN").textContent = INV_MNAME[iv.meth] || iv.meth;
+    const ccN = VN && VN[iv.meth + ".cc"], relN = VN && VN[iv.meth + ".rel"];
+    $("iTstatN").textContent = `· ${tm} ms`;
+    $("iRstatN").textContent = !VN ? "· recomputing for this array…" : ccN && iv.cmp.beat.energy[iv.t] >= 0.02 ? `· this frame: corr ${ccN[iv.t].toFixed(2)}, rel. err ${relN[iv.t].toFixed(2)}` : "· this frame: (little current)";
+  }
   invErr(); invMap();
 }
 let ilast = 0;
@@ -2409,14 +2887,60 @@ function invSliderSens() {          // where the array set on the sliders sits (
   return out;
 }
 function invReadSpec() {
+  const mode = $("aNm").value;
   return { nx: +$("aNx").value, ny: +$("aNy").value, spacing_mm: +$("aSp").value, standoff_mm: +$("aSo").value,
-    centre_mm: [+$("aCx").value, +$("aCy").value], noise: +$("aNz").value / 1000 };
+    centre_mm: [+$("aCx").value, +$("aCy").value], noise: +$("aNz").value / 1000, mode,
+    fT: mode === "white" ? +$("aNf").value : null, beats: 2 ** +$("aAvg").value,
+    csv: mode === "meas" && nz.csv ? `${nz.csv.name}|${nz.col}` : null };
+}
+function invNoiseLabel(s) {           // short description of a spec's noise
+  const avg = s.beats > 1 ? `, ${s.beats} beats averaged` : "";
+  if (s.mode === "white") return `white ${s.fT} fT/√Hz${avg}`;
+  if (s.mode === "meas") return `measured noise (${nz.csv ? nz.csv.name : "no CSV"}${nz.csv && nz.csv.A.length > 1 ? nz.col === "median" ? ", median" : ", column " + (+nz.col + 1) : ""})${avg}`;
+  return `noise ${(s.noise * 100).toFixed(1)} % of peak |B|${avg}`;
+}
+// Sensor noise in physical units for an S-sensor, T-frame beat (pT, t-major like the field): white or the measured
+// ASD (log-log interpolated, flat outside its range, as the Spectra card), / sqrt(beats); independent per sensor.
+function invNoise(spec, T, S, dt, seed) {
+  const N = snrNfft(T), H = N / 2 + 1, df = 1 / (N * dt), f = Array.from({ length: H }, (_, k) => k * df);
+  let asd;
+  if (spec.mode === "white") asd = new Float64Array(H).fill(spec.fT);
+  else {
+    if (!nz.csv) return null;
+    const [fs, as] = snrCombined(); if (!fs.length) return null;
+    asd = Float64Array.from(snrInterpLogLog(fs, as, f));
+  }
+  const avg = 1 / Math.sqrt(spec.beats || 1);
+  for (let k = 0; k < H; k++) asd[k] *= avg;
+  const sigma = Math.sqrt(snrTrapz(Array.from(asd, a => a * a), df)) * 1e-3;      // per-sample rms, pT
+  const out = new Float64Array(T * S), g = 1e-3 / Math.sqrt(2 * dt), rnd = mulberry32(seed);   // unit white: PSD 2 dt
+  for (let s = 0; s < S; s++) {
+    const re = new Float64Array(N), im = new Float64Array(N);
+    for (let i = 0; i < N; i++) { const u = Math.max(rnd(), 1e-12), v = rnd(); re[i] = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+    snrFFT(re, im, false);
+    for (let k = 0; k < N; k++) { const a = asd[k <= N / 2 ? k : N - k] * g; re[k] *= a; im[k] *= a; }
+    snrFFT(re, im, true);
+    for (let t = 0; t < T; t++) out[t * S + s] = re[t];
+  }
+  return { n: out, sigma };
 }
 function invSpecLabels() {
   const s = invReadSpec(), R = iv.idx && iv.idx.array_range;
   $("aNxv").textContent = s.nx; $("aNyv").textContent = s.ny; $("aSpv").textContent = s.spacing_mm + " mm";
   $("aSov").textContent = s.standoff_mm + " mm"; $("aCxv").textContent = s.centre_mm[0] + " mm"; $("aCyv").textContent = s.centre_mm[1] + " mm";
   $("aNzv").textContent = (s.noise * 100).toFixed(1) + " %";
+  $("aNfv").textContent = $("aNf").value + " fT/√Hz";
+  $("aAvgv").textContent = s.beats === 1 ? "1 (single beat)" : `${s.beats}`;
+  for (const [cls, m] of [["nzRel", "rel"], ["nzWhite", "white"], ["nzMeas", "meas"]])
+    for (const el of document.querySelectorAll("#iArr ." + cls)) el.hidden = s.mode !== m;
+  const noCsv = s.mode === "meas" && !nz.csv;
+  $("aGo").disabled = noCsv || iv.busy;
+  $("aNzNote").textContent = s.mode === "meas"
+    ? (nz.csv ? `Using ${invNoiseLabel(s)}, from ${nz.csv.f.length} frequencies (${nz.csv.f[0]}–${nz.csv.f[nz.csv.f.length - 1]} Hz), flat outside; also shown in the Viewer's Spectral density card.`
+      : "No noise CSV loaded: load one here or in the Viewer's Spectral density card (it is kept in this browser).")
+    : s.mode === "white" ? (() => { const dt = iv.H ? (iv.H.t_ms[1] - iv.H.t_ms[0]) / 1000 : 0.004;
+        return `White sensor noise; per-sample rms ${(s.fT * 1e-3 * Math.sqrt(0.5 / dt) / Math.sqrt(s.beats)).toFixed(3)} pT at the data's ${dt * 1000} ms sampling.`; })()
+    : "Relative noise, as in the benchmark: the same fraction of each beat's peak |B| whatever the array.";
   if (R) {
     const out = s.nx < R.n[0] || s.nx > R.n[1] || s.ny < R.n[0] || s.ny > R.n[1] || s.spacing_mm < R.spacing_mm[0] || s.spacing_mm > R.spacing_mm[1]
       || s.standoff_mm < R.standoff_mm[0] || s.standoff_mm > R.standoff_mm[1]
@@ -2426,20 +2950,29 @@ function invSpecLabels() {
 }
 function invSetSpec(a, noise) {
   $("aNx").value = a.nx; $("aNy").value = a.ny; $("aSp").value = a.spacing_mm; $("aSo").value = a.standoff_mm;
-  $("aCx").value = a.centre_mm[0]; $("aCy").value = a.centre_mm[1]; $("aNz").value = Math.round(noise * 1000); invSpecLabels();
+  $("aCx").value = a.centre_mm[0]; $("aCy").value = a.centre_mm[1]; $("aNz").value = Math.round(noise * 1000);
+  $("aNm").value = "rel"; $("aAvg").value = 0; invSpecLabels();
 }
 function invIsDataset(s) {
   const a = iv.idx.array;
   return s.nx === a.nx && s.ny === a.ny && s.spacing_mm === a.spacing_mm && s.standoff_mm === a.standoff_mm
-    && s.centre_mm[0] === a.centre_mm[0] && s.centre_mm[1] === a.centre_mm[1] && Math.abs(s.noise - iv.idx.noise) < 1e-9;
+    && s.centre_mm[0] === a.centre_mm[0] && s.centre_mm[1] === a.centre_mm[1] && (s.mode || "rel") === "rel"
+    && (s.beats || 1) === 1 && Math.abs(s.noise - iv.idx.noise) < 1e-9;
 }
 async function invRecompute() {
-  const spec = iv.spec, H = iv.H, G = iv.G, b = iv.beat, V = iv.V;
+  $("aGo").disabled = true; iv.busy = true;
+  try {
+    iv.custom = await invSolveFor(iv.beat, iv.V, iv.spec, "");
+    iv.customN = invCmpOn() ? await invSolveFor(iv.cmp.beat, iv.cmp.V, iv.spec, "normal beat: ") : null;
+  } finally { $("aGo").disabled = false; iv.busy = false; }
+  invAfterCustom();
+}
+async function invSolveFor(b, V, spec, what) {
+  const H = iv.H, G = iv.G;
   const key = `${$("iHeart").value}|${b.file}|${JSON.stringify(spec)}|${$("aNets").checked}`;
   iv.rcache = iv.rcache || new Map();
-  if (iv.rcache.has(key)) { iv.custom = iv.rcache.get(key); invAfterCustom(); return; }
-  const tick = async msg => { $("aStat").textContent = msg; await new Promise(r => setTimeout(r, 0)); };   // let the status paint
-  $("aGo").disabled = true;
+  if (iv.rcache.has(key)) return iv.rcache.get(key);
+  const tick = async msg => { $("aStat").textContent = what + msg; await new Promise(r => setTimeout(r, 0)); };   // let the status paint
   const t0 = performance.now();
   const T = H.t_ms.length, K = H.n_vox, P = 3 * K;
   const sens = [];
@@ -2455,12 +2988,21 @@ async function invRecompute() {
   else {
     const Bc = new Float64Array(T * S); let mx = 0;
     for (let t = 0; t < T; t++) for (let s = 0; s < S; s++) { let v = 0; for (let p = 0; p < P; p++) v += A[s * P + p] * X[t * P + p]; Bc[t * S + s] = v; mx = Math.max(mx, Math.abs(v)); }
-    sigma = spec.noise * mx;
-    const g = IS.gauss(1000 * +$("iHeart").value + b.beat);
-    Bn = Bc.map(v => v + sigma * g());
+    const seed = 1000 * +$("iHeart").value + b.beat;
+    if ((spec.mode || "rel") === "rel") {
+      sigma = spec.noise * mx / Math.sqrt(spec.beats || 1);
+      const g = IS.gauss(seed);
+      Bn = Bc.map(v => v + sigma * g());
+    } else {                           // sensor noise in fT/sqrt(Hz): white or the measured spectrum
+      const nr = invNoise(spec, T, S, (H.t_ms[1] - H.t_ms[0]) / 1000, seed);
+      if (!nr) throw new Error("no noise spectrum loaded");
+      sigma = nr.sigma; Bn = Bc.map((v, i) => v + nr.n[i]);
+    }
+    var snrPk = mx / sigma;            // peak |B| over the noise rms, reported with the result
   }
   if (!G.loreta) { await tick("factorising the LORETA prior (once per heart)…"); G.loreta = IS.loretaFactor(G.voxRaw, iv.idx.grid); }
-  const out = { V: { B: Float32Array.from(Bn), "truth.q": tq, "truth.s": ts }, metrics: {}, methods: [], sensors: sens, exact, spec };
+  const out = { V: { B: Float32Array.from(Bn), "truth.q": tq, "truth.s": ts }, metrics: {}, methods: [], sensors: sens, exact, spec,
+    sigma, snrPk: exact ? null : snrPk };
   const region = H.region;
   for (const m of INV_PHYS) {
     await tick(`solving ${m}…`);
@@ -2470,8 +3012,7 @@ async function invRecompute() {
   if ($("aNets").checked) await invNets(out, { A, S, P, T, Bn, X, sens, tick });
   out.seconds = (performance.now() - t0) / 1000;
   iv.rcache.set(key, out);
-  iv.custom = out; $("aGo").disabled = false;
-  invAfterCustom();
+  return out;
 }
 function invStore(out, m, Xh, X, T, P, G, region) {
   const q = IS.q8(Xh, T, P), fe = IS.frameErr(Xh, X, T, P);
@@ -2483,7 +3024,8 @@ function invAfterCustom() {
   const c = iv.custom, s = c.spec;
   if (!c.methods.includes(iv.meth)) iv.meth = c.methods.includes("unrolled_ra") ? "unrolled_ra" : c.methods.includes("unrolled") ? "unrolled" : "wMNE";
   invMethodOptions();
-  $("iArrSum").textContent = `${s.nx}×${s.ny}, ${s.spacing_mm} mm pitch, ${s.standoff_mm} mm standoff, noise ${(s.noise * 100).toFixed(1)} % (recomputed${c.exact ? ", exact forward model" : ""})`;
+  $("iArrSum").textContent = `${s.nx}×${s.ny}, ${s.spacing_mm} mm pitch, ${s.standoff_mm} mm standoff, ${invNoiseLabel(s)}` +
+    (c.snrPk ? ` → peak |B| / noise rms ${c.snrPk >= 100 ? c.snrPk.toFixed(0) : c.snrPk.toPrecision(2)}` : "") + ` (recomputed${c.exact ? ", exact forward model" : ""})`;
   $("aStat").textContent = `${s.nx * s.ny} sensors · ${c.methods.length} methods in ${c.seconds.toFixed(1)} s` + (c.netNote ? ` · ${c.netNote}` : "");
   invTable(); invDraw();
 }
@@ -2494,10 +3036,19 @@ function invMethodOptions() {
 }
 function invArrayInit() {
   invSetSpec(iv.idx.array, iv.idx.noise);
-  for (const id of ["aNx", "aNy", "aSp", "aSo", "aCx", "aCy", "aNz"]) $(id).oninput = () => { invSpecLabels(); invDraw(); };
-  $("aGo").onclick = async () => { iv.spec = invReadSpec(); await invRecompute(); };
+  for (const id of ["aNx", "aNy", "aSp", "aSo", "aCx", "aCy", "aNz", "aNf", "aAvg"]) $(id).oninput = () => { invSpecLabels(); invDraw(); };
+  $("aNm").onchange = invSpecLabels;
+  if (+$("noise").value > 0) $("aNf").value = $("noise").value;     // start from the Viewer's noise slider
+  $("aCsv").onchange = e => {         // the same noise CSV as the Spectral density card (and stored with it)
+    const file = e.target.files[0]; if (!file) return;
+    file.text().then(txt => { if (snrLoadText(file.name, txt)) snrSave(); else $("aNzNote").textContent = nz.err; invSpecLabels(); if (st.src) { addNoise(st.src); updateAnomNote(); } });
+  };
+  $("aGo").onclick = async () => {
+    iv.spec = invReadSpec();
+    try { await invRecompute(); } catch (e) { $("aStat").textContent = "could not recompute: " + e.message; $("aGo").disabled = false; }
+  };
   $("aReset").onclick = () => {
-    iv.spec = null; iv.custom = null; invSetSpec(iv.idx.array, iv.idx.noise);
+    iv.spec = null; iv.custom = null; iv.customN = null; invSetSpec(iv.idx.array, iv.idx.noise);
     if (!iv.idx.methods.includes(iv.meth)) iv.meth = "mne_unet";
     invMethodOptions();
     $("iArrSum").textContent = "8×8, 25 mm pitch (dataset array, precomputed)"; invTable(); invDraw();
@@ -2520,7 +3071,7 @@ function showTab(which) {
   $("tabModel").setAttribute("aria-selected", String(model));
   $("tabInv").setAttribute("aria-selected", String(inv));
   $("viewerPanel").hidden = model || inv; $("model").hidden = !model; $("inv").hidden = !inv;
-  for (const el of document.querySelectorAll("header select, header .timebar")) el.style.display = model || inv ? "none" : "";
+  for (const el of document.querySelectorAll("header select, header .timebar, header .cmpctl")) el.style.display = model || inv ? "none" : "";
   try { history.replaceState(null, "", model ? "#model" : inv ? "#inverse" : "#"); } catch (e) {}
   window.scrollTo(0, 0);
   if (model || inv) { st.playing = false; $("play").textContent = "▶"; }
