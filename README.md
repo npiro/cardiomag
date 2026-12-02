@@ -82,6 +82,31 @@ Physics and calibration notes:
   normal QRS (median 67 ms) is in range in 18, the QRS axis and the upright T wave in all, V1 rS in 19 and
   V6 R-dominant in all; the precordial transition is late (V5). LBBB / RBBB QRS is ≈140 / ≈132 ms.
 - **Repolarisation.** It is not modelled. Windows are 170 ms (P-wave) and 210 ms (QRS) from onset.
+- **Torso and double-layer source (2026-12).** `physics/bem.py` is a boundary-element volume conductor
+  (vertex collocation, linear potentials, analytic solid angles; magnetic field by the Geselowitz formula)
+  that returns lead fields for magnetometers along any direction and for ECG electrodes; it matches the
+  analytic sphere solutions to ~0.1 % (potential) and 0.1-0.4 % (B, Sarvas, also for nested shells)
+  (`tests/test_bem.py`). `physics/thorax.py` builds a synthetic torso (super-ellipsoid) with two lungs
+  around a heart (0.2 / 0.04 S/m; no blood cavities yet). `physics/edl.py` adds ECGSIM's equivalent double
+  layer source (strength k·σ·Vm on the closed myocardial surfaces, k = 0.4 i.e. 40 mV), exactly equivalent to
+  `-σ grad Vm` with isotropic σ; with fibre anisotropy the two differ, which is what an EDL model cannot
+  represent. `scripts/edl_compare.py` compares half-space vs torso and EDL vs volumetric anisotropic sources
+  on one simulated beat (outputs in `runs/edl_compare/`). On healthy hearts 01-03 (and 01 with LBBB) the
+  torso barely changes the Bz maps (correlation 0.96-0.99 with the half-space; T peak 16-29 % lower), but the
+  source model does: the EDL and cardiomag's anisotropic source correlate 0.71-0.93 (R peak) and 0.75-0.90
+  (T peak), and the EDL T wave is about half as large. The best isotropic (EDL-representable) fit leaves
+  65-80 % of the Bz and 50-76 % of the ECG signal unexplained. cardiomag treats the heart's bulk conductivity as
+  isotropic with a 6:1 anisotropic intracellular current, i.e. very unequal intra-/extracellular anisotropy
+  ratios; the EDL assumes equal ratios; real myocardium lies in between, so this is a bound, not a measurement.
+  The synthetic torso is the weak point: V1-V3 come out 4-10 mV (no blood cavities, chest wall 2 cm).
+  Against the measured healthy MCG (`scripts/edl_vs_measured.py`, hearts 01-04, each model registered on its
+  own with axis flips and polarity free) the map correlations do not separate the models (R+T+P sum: PTB
+  2.00 / 2.04 / 2.02 for flat chest / torso / EDL; Kiel 1.26 / 1.30 / 1.13, the EDL only with inverted
+  polarity). The amplitude ratios do: measured T/R is 0.26 (PTB) and 0.07-0.43 (Kiel, median 0.34); the
+  flat-chest model gives 0.54-0.86, the torso 0.32-0.70, the EDL 0.18-0.35. Measured P/R is 0.049 (PTB) and
+  0.017-0.164 (Kiel); the EDL gives 0.08-0.17, cardiomag 0.014-0.043. The uncalibrated EDL R peak on PTB is
+  47-62 pT (measured 94 pT). Caveat: the conduction and repolarisation parameters, and the Kiel sign
+  conventions, were fitted with cardiomag's source, which favours it.
 
 ## Publishing the viewer
 
