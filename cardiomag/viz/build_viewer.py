@@ -10,6 +10,11 @@ Embedded per simulated source (gzip + base64, decoded in the browser):
   - anomaly: where the anomaly is (cardiomag.sim.anomaly.describe; null for healthy beats), for the pins and the
     side-by-side comparison with the healthy beat.
 Measured sources (PTB 49-ch SQUID, Kiel 36-pos OPM) carry their median beats on their layouts.
+Ventricle and whole-heart beats also carry two optional models (switchable in the viewer):
+  - the equivalent double layer (EDL, ECGSIM-style, k = 0.4) as voxel dipoles in the same format,
+  - the surface potentials of a synthetic torso with lungs (cardiomag.physics.bem / thorax) for both source models,
+    as coefficients on one orthonormal basis per heart (DATA.torsos); the browser adds the volume-current field
+    (Geselowitz) for any array placement and reads the ECG off the torso surface.
 """
 from __future__ import annotations
 
@@ -24,8 +29,11 @@ import numpy as np
 from ..io import hearts as H
 from ..io import meshio
 from ..io.mcg import load_kiel, load_ptb
+from ..physics import bem as BEM
 from ..physics import ecg as ECG
+from ..physics import edl as EDL
 from ..physics import leadfield as lf
+from ..physics import thorax as TH
 from ..physics.sensors import default_centre_mm, kiel36_layout, ptb49_layout
 from ..sim.anomaly import describe
 from ..sim.eikonal import vm_from_at
@@ -80,12 +88,17 @@ def _surface_payload(verts, tris, lab, names):
                 names={int(k): v for k, v in names.items()})
 
 
-def _source(h, at_ms, sigma_scale, label, title, t_ms, rng, n_disp=4500, voxel=0.008, disp_every=2, rt_ms=None,
-            surf=None):
+def _vm(at_ms, t_ms, rt_ms=None):
+    """(T, N) mV: template action potentials (whole beats) or depolarisation only."""
     if rt_ms is not None:
-        vm = np.concatenate([vm_full(at_ms, rt_ms, t_ms[i:i + 50]) for i in range(0, t_ms.size, 50)])
-    else:
-        vm = vm_from_at(at_ms, t_ms).astype(np.float32)        # (T, N) mV
+        return np.concatenate([vm_full(at_ms, rt_ms, t_ms[i:i + 50]) for i in range(0, t_ms.size, 50)])
+    return vm_from_at(at_ms, t_ms).astype(np.float32)
+
+
+def _source(h, at_ms, sigma_scale, label, title, t_ms, rng, n_disp=4500, voxel=0.008, disp_every=2, rt_ms=None,
+            surf=None, vm=None):
+    if vm is None:
+        vm = _vm(at_ms, t_ms, rt_ms)                             # (T, N) mV
     sig = lf.sigma_for(h, scale=sigma_scale)
     centres, m = lf.voxel_moments(h.points, h.tets, sig, vm * 1e-3, voxel=voxel)
     extra = {}
@@ -105,6 +118,75 @@ def _source(h, at_ms, sigma_scale, label, title, t_ms, rng, n_disp=4500, voxel=0
                 pts=_b64((h.points[disp] * 1e3).astype(np.float32)), n_pts=int(disp.size),
                 vm=_b64(vq), vox=_b64((centres * 1e3).astype(np.float32)), n_vox=int(centres.shape[0]),
                 m=_b64(mq), m_scale=ms, dipole_uAm=(np.linalg.norm(P, axis=1) * 1e6).round(4).tolist(), **extra)
+
+
+class _TorsoModels:
+    """Synthetic torso with lungs (BEM) around one heart, its EDL operators, and the surface potentials of every
+    beat for both source models, packed as coefficients on one orthonormal basis per heart."""
+    FINE = 0.003                                                  # m, voxel lumping for the BEM source term
+    SKIN = dict(x0=-300.0, y0=-320.0, step=5.0, nx=121, ny=129)  # mm, anterior skin height map of the torso
+
+    def __init__(self, h, voxel_display):
+        self.h = h
+        self.tri = EDL.boundary_triangles(h.tets, h.points)
+        self.surfs, self.skin = TH.synthetic_thorax(h.points[np.unique(self.tri)])
+        self.bem = BEM.BEM(self.surfs)
+        self.ce_f, self.Pe_f = EDL.edl_operator(h.points, self.tri, voxel=self.FINE)
+        self.ce_d, self.Pe_d = EDL.edl_operator(h.points, self.tri, voxel=voxel_display)
+        self.el, self.el_names = TH.torso_electrodes(self.bem, self.skin, ECG.ELECTRODES_MM)
+        self.phis = []                                            # (source dict, model, phi (N, T) in V)
+
+    def _phi(self, centres, P, vm_V):
+        p = P @ vm_V.T.astype(np.float64)                         # (3D, T) A m
+        s = np.zeros((self.bem.n, p.shape[1]))
+        for i in range(0, centres.shape[0], 1500):
+            c = centres[i:i + 1500]
+            s += self.bem.dipole_source(c) @ p[3 * i:3 * (i + c.shape[0])]
+        return self.bem.solve(s)
+
+    def add(self, src, vm_mV, sigma_scale):
+        """Attach the EDL dipoles to `src` and queue both models' torso potentials."""
+        vm = vm_mV * 1e-3
+        cv, Pv = EDL.volume_operator(self.h.points, self.h.tets, lf.sigma_for(self.h, scale=sigma_scale), voxel=self.FINE)
+        self.phis.append((src, "vol", self._phi(cv, Pv, vm)))
+        vd = EDL.demean_on_surfaces(vm, self.tri, self.h.points)  # same field, no uniform layer to cancel
+        self.phis.append((src, "edl", self._phi(self.ce_f, self.Pe_f, vd)))
+        m = (self.Pe_d @ vd.T).T.reshape(vm.shape[0], -1, 3)
+        ms = float(np.abs(m).max()) or 1.0
+        src["edl"] = dict(vox=_b64((self.ce_d * 1e3).astype(np.float32)), n_vox=int(self.ce_d.shape[0]),
+                          m=_b64(np.round(m / ms * 32767).astype(np.int16)), m_scale=ms, k_edl=EDL.K_EDL)
+
+    def finish(self, key, tol=2e-3, r_max=80):
+        """Payload of DATA.torsos[key]; every queued beat gets src["phi"][model] (r x T coefficients, V)."""
+        A = np.hstack([ph for _, _, ph in self.phis])
+        U, _, _ = np.linalg.svd(A, full_matrices=False)
+        for r in range(4, min(r_max, U.shape[1]) + 1):
+            Ur = U[:, :r]
+            if all(np.linalg.norm(ph - Ur @ (Ur.T @ ph)) <= tol * np.linalg.norm(ph) for _, _, ph in self.phis):
+                break
+        usc = np.abs(Ur).max(0)
+        Uq = np.round(Ur / usc * 32767).astype(np.int16)
+        Ud = Uq.astype(np.float64) * (usc / 32767)
+        worst = 0.0
+        for src, model, ph in self.phis:
+            C, *_ = np.linalg.lstsq(Ud, ph, rcond=None)
+            worst = max(worst, float(np.linalg.norm(ph - Ud @ C) / np.linalg.norm(ph)))
+            src.setdefault("phi", {})[model] = _b64(C.astype(np.float32))
+            src["phi_r"], src["torso"] = int(r), key
+        b = self.bem
+        tris = np.vstack(b.tris).astype(np.int32)
+        dsig = np.concatenate([np.full(s.tris.shape[0], s.sigma_in - s.sigma_out) for s in self.surfs])
+        g = self.SKIN
+        X, Y = np.meshgrid(g["x0"] + np.arange(g["nx"]) * g["step"], g["y0"] + np.arange(g["ny"]) * g["step"])
+        skin = (self.skin(X * 1e-3, Y * 1e-3) * 1e3).astype(np.float32)
+        print(f"    torso {key}: {b.n} vertices, basis rank {r}, worst beat error {worst:.1e}", flush=True)
+        return dict(verts=_b64((b.points * 1e3).astype(np.float32)), n_verts=int(b.n),
+                    tris=_b64(tris), n_tris=int(tris.shape[0]), dsig=_b64(dsig.astype(np.float32)),
+                    U=_b64(Uq), u_scale=(usc / 32767).tolist(), r=int(r),
+                    elec={n: int(i) for n, i in zip(self.el_names, self.el)},
+                    skin=dict(type="map", grid=_b64(skin), **g),
+                    surfaces=[dict(name=s.name, sigma_in=s.sigma_in, sigma_out=s.sigma_out,
+                                   n_verts=int(s.points.shape[0])) for s in self.surfs])
 
 
 def _skin(h):
@@ -135,7 +217,7 @@ def artifact_body(html: str) -> str:
 
 def build(out: Path, quick=False, seed=0, artifact=False):
     rng = np.random.default_rng(seed)
-    sources, skins, surfaces = [], {}, {}
+    sources, skins, surfaces, torsos = [], {}, {}, {}
     t_at = np.arange(-10, 170, 2.0)
     t_v = np.arange(-10, 200, 2.0)
     pts = ["S1"] if quick else ["S1", "S2", "S3", "S4"]
@@ -170,12 +252,17 @@ def build(out: Path, quick=False, seed=0, artifact=False):
             surfaces[skey] = _surface_payload(*surf_raw)
         nice = {"normal": "normal conduction", "lbbb": "left bundle branch block", "rbbb": "right bundle branch block",
                 "scar": "LV scar"}
+        tm = _TorsoModels(h, voxel_display=0.009)
         for lab in labels:
             a = sim.sample(lab, rng)
             anat = "healthy anatomy" if coh == "healthy" else "heart-failure anatomy"
-            sources.append(dict(_source(h, a.at_ms, a.sigma_scale, lab, f"Ventricles {cid} ({anat}) - {nice[lab]}",
-                                        t_v, rng, voxel=0.009, surf=surf_raw), skin=h.name, surface=skey,
-                                anomaly=describe(sim, a)))
+            vm = _vm(a.at_ms, t_v)
+            src = dict(_source(h, a.at_ms, a.sigma_scale, lab, f"Ventricles {cid} ({anat}) - {nice[lab]}",
+                               t_v, rng, voxel=0.009, surf=surf_raw, vm=vm), skin=h.name, surface=skey,
+                       anomaly=describe(sim, a))
+            tm.add(src, vm, a.sigma_scale)
+            sources.append(src)
+        torsos[f"torso_{h.name}"] = tm.finish(f"torso_{h.name}")
         print(f"  ventricles {coh} {cid} done", flush=True)
 
     # whole beats (P - QRS - T) on four-chamber anatomies
@@ -197,11 +284,16 @@ def build(out: Path, quick=False, seed=0, artifact=False):
         if skey not in surfaces:   # same mesh, same canonical frame as the ventricle-only loader
             surfaces[skey] = _surface_payload(*surf_raw)
         anat = "healthy anatomy" if coh == "healthy" else "heart-failure anatomy"
+        tm = _TorsoModels(h, voxel_display=0.009)
         for lab in labels:
             a = sim.sample(lab, rng)
-            sources.append(dict(_source(h, a.at_ms, a.sigma_scale, lab, f"Whole heart {cid} ({anat}) - {nice_w[lab]}",
-                                        t_w, rng, voxel=0.009, disp_every=1, rt_ms=a.rt_ms, surf=surf_raw),
-                                skin=h.name, surface=skey, anomaly=describe(sim, a)))
+            vm = _vm(a.at_ms, t_w, a.rt_ms)
+            src = dict(_source(h, a.at_ms, a.sigma_scale, lab, f"Whole heart {cid} ({anat}) - {nice_w[lab]}",
+                               t_w, rng, voxel=0.009, disp_every=1, rt_ms=a.rt_ms, surf=surf_raw, vm=vm),
+                       skin=h.name, surface=skey, anomaly=describe(sim, a))
+            tm.add(src, vm, a.sigma_scale)
+            sources.append(src)
+        torsos[f"torso_{h.name}"] = tm.finish(f"torso_{h.name}")
         print(f"  whole heart {coh} {cid} done", flush=True)
 
     measured = []
@@ -229,7 +321,7 @@ def build(out: Path, quick=False, seed=0, artifact=False):
     centres = {f"{k}|{p}": default_centre_mm(k, p) for k in ("atria", "ventricles", "whole")
                for p in ("grid", "ptb49", "kiel36")}
     payload = dict(sources=sources, measured=measured, skins=skins, surfaces=surfaces, presets=presets, centres=centres,
-                   k_cal=lf.K_CAL, version="0.1", ecg=_ecg_spec())
+                   k_cal=lf.K_CAL, version="0.2", ecg=_ecg_spec(), torsos=torsos)
     html = TEMPLATE.read_text().replace("/*__DATA__*/null", json.dumps(payload))
     if artifact:
         html = artifact_body(html)

@@ -122,6 +122,26 @@ def test_edl_equals_isotropic_volume_source():
     assert np.abs(ba_ - be).max() > 0.1 * np.abs(be).max()
 
 
+def test_demeaned_edl_has_same_field_and_no_resting_layer():
+    pts, tets = _cube_mesh(6, 0.03)
+    pts = pts - 0.015
+    tri = edl.boundary_triangles(tets, pts)
+    ce, Pe = edl.edl_operator(pts, tri, voxel=0.012)                         # coarse voxels: lumping errors
+    rng = np.random.default_rng(2)
+    vm = np.vstack([np.full(pts.shape[0], -0.085), -0.085 + 0.1 * (pts[:, 0] > 0) + 1e-3 * rng.normal(size=pts.shape[0])])
+    vd = edl.demean_on_surfaces(vm, tri, pts)
+    assert np.abs(Pe @ vd[0]).max() < 1e-15                                 # rest: no dipoles at all
+    y = np.array([[0.0, 0.0, 0.12], [0.08, -0.05, 0.06]])
+    R = y[:, None] - ce[None]
+    L = np.cross(R, [0.0, 0.0, 1.0]) / (np.linalg.norm(R, axis=-1) ** 3)[..., None]
+    b_raw = np.einsum("yvc,vc->y", L, (Pe @ vm[1]).reshape(-1, 3))
+    b_dm = np.einsum("yvc,vc->y", L, (Pe @ vd[1]).reshape(-1, 3))
+    b_rest = np.einsum("yvc,vc->y", L, (Pe @ vm[0]).reshape(-1, 3))       # lumping artefact of a uniform layer
+    c = (vm[1] - vd[1])[tri[0, 0]]                                          # the subtracted surface mean
+    assert np.allclose(b_dm, b_raw - c / -0.085 * b_rest, rtol=1e-9, atol=1e-30)
+    assert np.abs(b_rest).max() > 1e-3 * np.abs(b_raw).max()               # ...which is not negligible here
+
+
 def test_synthetic_thorax_clears_heart():
     u, _ = icosphere(3)
     heart = u * np.array([0.05, 0.06, 0.045])

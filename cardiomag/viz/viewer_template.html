@@ -237,7 +237,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
     <div class="card" id="ecgcard">
       <h2>12-lead ECG (simulated) <span class="stats" id="ecgstat"></span></h2>
       <canvas class="chart" id="ecgc"></canvas>
-      <p class="note">From the same current dipoles as the field: potentials in a homogeneous medium (σ = <span id="ecgsig"></span> S/m) at 3D torso positions, with V1–V6 on the chest and axillary lines, limb electrodes at the shoulders and left hip, and V1–V6 against Wilson's central terminal. Same gain in all leads; the bar is 1 mV. Details and checks: <a href="#m-ecg" id="ecgLink" style="color:var(--accent)">Model &amp; methods</a>.</p>
+      <p class="note">From the same current dipoles as the field: potentials in a homogeneous medium (σ = <span id="ecgsig"></span> S/m) at 3D torso positions, with V1–V6 on the chest and axillary lines, limb electrodes at the shoulders and left hip, and V1–V6 against Wilson's central terminal. Same gain in all leads; the bar is 1 mV. With the torso as volume conductor the leads are read off the torso surface potentials instead. Details and checks: <a href="#m-ecg" id="ecgLink" style="color:var(--accent)">Model &amp; methods</a>.</p>
     </div>
   </div>
 
@@ -256,6 +256,10 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
         <label for="rot">rotation</label><input id="rot" type="range" min="-45" max="45" value="0"><span class="val" id="rotv"></span>
         <label for="comp">component</label>
         <select id="comp"><option value="normal">normal (anterior)</option><option value="left">tangential, left</option><option value="superior">tangential, superior</option></select><span></span>
+        <label for="srcmodel">source model</label>
+        <select id="srcmodel" title="cardiomag: -σᵢ∇Vₘ with fibre anisotropy; double layer: ECGSIM-style EDL on the myocardial surfaces"><option value="vol">cardiomag volume</option><option value="edl">double layer (EDL)</option></select><span></span>
+        <label for="cond">volume conductor</label>
+        <select id="cond" title="flat chest: half-space; torso: synthetic torso with lungs, boundary elements"><option value="flat">flat chest</option><option value="torso">torso + lungs (BEM)</option></select><span></span>
         <label for="noise">noise</label><input id="noise" type="range" min="0" max="200" value="0"><span class="val" id="noisev"></span>
       </div>
       <div class="row">
@@ -264,6 +268,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
         <button id="copycsv">Copy CSV</button>
       </div>
       <textarea id="csvbox" hidden readonly aria-label="CSV export"></textarea>
+      <p class="note" id="modelnote"></p>
       <p class="note" id="arraynote"></p>
     </div>
     <div class="card">
@@ -303,7 +308,7 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
     </div>
     <div class="card">
       <details><summary>About the physics</summary>
-        <p class="note">Simulated sources: activation from an anisotropic eikonal model (validated against the reference biatrial simulations, mean error ≤0.25 ms) with a template action potential; primary current J = −σᵢ∇Vₘ with an effective intracellular conductivity calibrated to the measured PTB P-wave (K<sub>cal</sub> = <span id="kcal"></span>). Current dipoles are lumped into 8–9 mm voxels; B at each sensor is computed here by Biot–Savart. All components are exact for a flat (half-space) chest, volume currents included; currents pointing straight out of the chest are magnetically silent. Measured sources are median beats from the PTB SQUID and Kiel OPM recordings on their own layouts (time relative to the R peak). Full equations and parameters: <a href="#model" id="physLink" style="color:var(--accent)">Model &amp; methods</a>.</p>
+        <p class="note">Simulated sources: activation from an anisotropic eikonal model (validated against the reference biatrial simulations, mean error ≤0.25 ms) with a template action potential; primary current J = −σᵢ∇Vₘ with an effective intracellular conductivity calibrated to the measured PTB P-wave (K<sub>cal</sub> = <span id="kcal"></span>). Current dipoles are lumped into 8–9 mm voxels; B at each sensor is computed here by Biot–Savart. All components are exact for a flat (half-space) chest, volume currents included; currents pointing straight out of the chest are magnetically silent. Whole-heart and ventricle beats can also be shown with an ECGSIM-style equivalent double layer as the source and in a synthetic torso with lungs (boundary elements); pick them under <i>source model</i> and <i>volume conductor</i>. Measured sources are median beats from the PTB SQUID and Kiel OPM recordings on their own layouts (time relative to the R peak). Full equations and parameters: <a href="#model" id="physLink" style="color:var(--accent)">Model &amp; methods</a>.</p>
       </details>
     </div>
   </div>
@@ -548,6 +553,12 @@ Combining sections 7 and 8, the whole chain is one linear map from nodal voltage
 \[ \mathbf B = -\frac{\mu_0}{4\pi}\,\nabla\!\left[\frac{p_x Y - p_y X}{R\,(R+Z)}\right],\qquad (X, Y, Z) = \mathbf r_s - \mathbf c_e,\ R = \lvert\mathbf r_s - \mathbf c_e\rvert. \]
 Its \(z\) component equals the Biot–Savart term above, and dipoles normal to the chest (\(p_z\)) are silent in every component. Both the simulator's lead field and the viewer use this kernel for all components. (Until November 2026 the tangential components were computed from the primary current alone, which is wrong by up to a factor of about two.) The real torso is not a half-space; this is a modelling assumption.</div>
 <p>In the viewer, the field is recomputed in your browser from the voxel dipoles for whatever array you place, with the same kernel; \(\mathbf n_s\) is \(\hat z\) (normal) or \(\hat x\) / \(\hat y\) (tangential).</p>
+
+<h4 id="m-edl">Optional: double-layer source and torso (whole heart, ventricles)</h4>
+<p><b>Double layer.</b> ECGSIM (van Oosterom &amp; Oostendorp) replaces the activity inside the closed myocardial surface \(S_h\) by a double layer on \(S_h\) whose strength is proportional to \(V_m\) there: current dipoles \(\mathbf p\,\mathrm dS = -k\,\sigma_h V_m\,\mathbf n\,\mathrm dS\) with \(\sigma_h = 0.2\) S/m and \(k = 0.4\) (a 40 mV step for a fully activated element; no amplitude is fitted here). For \(\mathbf J_p = -\sigma_i\nabla V_m\) with uniform, <i>isotropic</i> \(\sigma_i\) this is exact outside the heart for both the potential and the magnetic field, since \(\nabla V_m\times\nabla\tfrac1R = \nabla\times(V_m\nabla\tfrac1R)\). With fibre anisotropy (cardiomag's source) it is not; the difference is what a double layer cannot represent.</p>
+<p><b>Torso.</b> A super-ellipsoid torso (0.2 S/m) with two ellipsoidal lungs (0.04 S/m), the anterior skin 20 mm in front of the heart, solved with boundary elements (vertex collocation, linear potentials, analytic solid angles; 3846 vertices). Outside the body
+\[ \mathbf B(\mathbf r) = \mathbf B_0(\mathbf r) - \frac{\mu_0}{4\pi}\sum_j(\sigma_j^- - \sigma_j^+)\oint_{S_j}\phi\,\mathbf n\times\frac{\mathbf r-\mathbf x}{|\mathbf r-\mathbf x|^3}\,\mathrm dS , \]
+where \(\mathbf B_0\) is the Biot–Savart field of the dipoles and \(\phi\) the surface potentials. The potentials of each beat are precomputed (3 mm source voxels) and stored on one orthonormal basis per heart (error &lt; 0.2 %); your browser evaluates the surface integral for wherever you place the array, and reads the ECG off the torso surface. Checked against analytic spheres: potentials 0.1 %, \(\mathbf B\) 0.1–0.4 % (<code>tests/test_bem.py</code>). Blood cavities are not modelled and the precordial leads come out too large (4–10 mV). On hearts 01–04 the measured PTB/Kiel T/R ratio (0.26 / median 0.34) lies between cardiomag's source in the torso (0.32–0.70) and the double layer (0.18–0.35); on a flat chest cardiomag gives 0.54–0.86 (<code>scripts/edl_vs_measured.py</code>).</p>
 
 <h3 id="m-sensors">9. Sensor arrays and placement</h3>
 <table>
@@ -856,6 +867,28 @@ async function loadSurface(key) {
 // chamber tints (light, dark): LV / RV / LA / RA / great vessels / other
 const CHAMBER = { LV: [196, 92, 84], RV: [92, 128, 196], LA: [214, 160, 80], RA: [120, 170, 120],
   aorta: [170, 150, 190], "pulmonary artery": [150, 175, 200] };
+const torsoCache = new Map();
+async function loadTorso(key) {          // synthetic torso with lungs: geometry, potential basis (N x r), skin map
+  if (torsoCache.has(key)) return torsoCache.get(key);
+  const d = DATA.torsos[key];
+  const [verts, tris, dsig, Uq, grid] = await Promise.all([decode(d.verts, Float32Array), decode(d.tris, Int32Array),
+    decode(d.dsig, Float32Array), decode(d.U, Int16Array), decode(d.skin.grid, Float32Array)]);
+  const N = d.n_verts, r = d.r, F = d.n_tris, U = new Float32Array(N * r);
+  for (let i = 0; i < N; i++) for (let k = 0; k < r; k++) U[i * r + k] = Uq[i * r + k] * d.u_scale[k];
+  const geo = new Float64Array(F * 14);  // p1, p2, p3 (m), unit normal, area, longest edge
+  for (let f = 0; f < F; f++) {
+    const o = 14 * f, P = [0, 1, 2].map(j => [0, 1, 2].map(c => verts[3 * tris[3 * f + j] + c] * 1e-3));
+    const e1 = P[1].map((x, c) => x - P[0][c]), e2 = P[2].map((x, c) => x - P[0][c]), e3 = P[2].map((x, c) => x - P[1][c]);
+    const nx = e1[1] * e2[2] - e1[2] * e2[1], ny = e1[2] * e2[0] - e1[0] * e2[2], nz = e1[0] * e2[1] - e1[1] * e2[0];
+    const a2 = Math.hypot(nx, ny, nz);
+    for (let j = 0; j < 3; j++) for (let c = 0; c < 3; c++) geo[o + 3 * j + c] = P[j][c];
+    geo[o + 9] = nx / a2; geo[o + 10] = ny / a2; geo[o + 11] = nz / a2; geo[o + 12] = a2 / 2;
+    geo[o + 13] = Math.max(Math.hypot(...e1), Math.hypot(...e2), Math.hypot(...e3));
+  }
+  const out = { d, verts, tris, dsig, U, N, r, F, geo, skin: d.skin, grid, gCache: new Map() };
+  torsoCache.set(key, out);
+  return out;
+}
 async function loadSource(key) {
   if (cache.has(key)) return cache.get(key);
   let out;
@@ -871,7 +904,13 @@ async function loadSource(key) {
     const sv = s.sv ? await decode(s.sv, Uint8Array) : null;   // Vm on surface vertices (T x n_sv)
     const V = surf ? surf.v : pts;
     let ext = 0; for (let i = 0; i < V.length; i++) ext = Math.max(ext, Math.abs(V[i]));
-    out = { kind: "sim", s, pts, vm, vox, m, skin, grid, surf, sv, T: s.t_ms.length, extent: 2 * ext };
+    let edl = null, phi = null, torso = null;     // optional models (whole heart, ventricles)
+    if (s.torso && DATA.torsos && DATA.torsos[s.torso]) {
+      const [ev, em, pv, pe] = await Promise.all([decode(s.edl.vox, Float32Array), decode(s.edl.m, Int16Array),
+        decode(s.phi.vol, Float32Array), decode(s.phi.edl, Float32Array)]);
+      edl = { vox: ev, m: em }; phi = { vol: pv, edl: pe }; torso = await loadTorso(s.torso);
+    }
+    out = { kind: "sim", s, pts, vm, vox, m, skin, grid, surf, sv, T: s.t_ms.length, extent: 2 * ext, edl, phi, torso };
   } else {
     const s = DATA.measured[+key.slice(5)];
     const beat = await decode(s.beat, Float32Array);
@@ -886,10 +925,21 @@ async function loadSource(key) {
 // ---------------------------------------------------------------- state
 const st = { src: null, t: 0, playing: false, yaw: 0, pitch: 0, zoom: 1, sel: 0,
   sensors: [], names: [], B: null, noiseB: null, sensorKey: "",
-  cmp: null, cmpOn: false, cmpB: null, cmpNoiseB: null, anom: null };   // cmp: comparison source (default: healthy counterpart)
+  cmp: null, cmpOn: false, cmpB: null, cmpNoiseB: null, anom: null,
+  userModel: { model: "vol", cond: "flat" } };   // cmp: comparison source (default: healthy counterpart); userModel: source
+                                                 // model / volume conductor chosen for whole-heart and ventricle beats
 
+function modelOf(src) {               // effective {model: vol | edl, cond: flat | torso} for a source
+  const has = !!(src && src.kind === "sim" && src.torso);
+  return { model: has ? $("srcmodel").value : "vol", cond: has ? $("cond").value : "flat" };
+}
+function dipolesOf(src, model) {       // voxel dipoles of the chosen source model (int16 x scale = A m)
+  if (model === "edl") return { V: src.s.edl.n_vox, vox: src.edl.vox, m: src.edl.m, scale: src.s.edl.m_scale };
+  return { V: src.s.n_vox, vox: src.vox, m: src.m, scale: src.s.m_scale };
+}
 function skinZ(src, x, y) {
-  const sk = src.skin;
+  const useT = !!(src.torso && modelOf(src).cond === "torso");
+  const sk = useT ? src.torso.skin : src.skin, grid = useT ? src.torso.grid : src.grid;
   if (!sk) return 100;
   if (sk.type === "flat") return sk.z;
   let ix = Math.round((x - sk.x0) / sk.step), iy = Math.round((y - sk.y0) / sk.step);
@@ -898,10 +948,10 @@ function skinZ(src, x, y) {
   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
     const jx = ix + dx, jy = iy + dy;
     if (jx < 0 || jy < 0 || jx >= sk.nx || jy >= sk.ny) continue;
-    const v = src.grid[jy * sk.nx + jx];
+    const v = grid[jy * sk.nx + jx];
     if (v > -9000 && v > best) best = v;
   }
-  if (best < -9000) { for (const v of src.grid) if (v > best) best = v; }
+  if (best < -9000) { for (const v of grid) if (v > best) best = v; }
   return best;
 }
 
@@ -951,13 +1001,19 @@ function fieldFor(src) {            // B (S x T, pT) at st.sensors
   if (src.kind === "meas") {
     for (let i = 0; i < S * T; i++) B[i] = src.beat[i];
   } else {
-    const V = src.s.n_vox, vox = src.vox, m = src.m, sc = src.s.m_scale / 32767 * 1e-7 * 1e12; // -> pT
+    const { model, cond } = modelOf(src), d = dipolesOf(src, model);
+    const V = d.V, vox = d.vox, m = d.m, sc = d.scale / 32767 * 1e-7 * 1e12; // -> pT
     const n = a.comp === "normal" ? [0, 0, 1] : a.comp === "left" ? [1, 0, 0] : [0, 1, 0];
     const L = new Float32Array(V * 3);
     for (let si = 0; si < S; si++) {
       const [sx, sy, sz] = st.sensors[si];
       for (let v = 0; v < V; v++) {
         const rx = (sx - vox[3 * v]) * 1e-3, ry = (sy - vox[3 * v + 1]) * 1e-3, rz = (sz - vox[3 * v + 2]) * 1e-3;
+        if (cond === "torso") {          // primary Biot-Savart (R x n)/|R|^3; the torso adds the volume currents below
+          const r3 = Math.hypot(rx, ry, rz) ** 3;
+          L[3 * v] = (ry * n[2] - rz * n[1]) / r3; L[3 * v + 1] = (rz * n[0] - rx * n[2]) / r3; L[3 * v + 2] = (rx * n[1] - ry * n[0]) / r3;
+          continue;
+        }
         // exact half-space kernel (physics/leadfield.dipole_kernel): B = -grad[(p_x Y - p_y X) / (R (R + Z))],
         // volume currents included; equals (R x n)/|R|^3 for the normal component, dipoles along z are silent
         const r = Math.hypot(rx, ry, rz), K = r * (r + rz), K2 = K * K;
@@ -973,8 +1029,66 @@ function fieldFor(src) {            // B (S x T, pT) at st.sensors
         B[si * T + t] = acc * sc;
       }
     }
+    if (cond === "torso") {              // volume currents: secondary field of the torso surface potentials
+      const tor = src.torso, r = tor.r, GU = torsoGU(tor, n), C = src.phi[model];
+      for (let si = 0; si < S; si++) for (let t = 0; t < T; t++) {
+        let acc = 0;
+        for (let k = 0; k < r; k++) acc += GU[si * r + k] * C[k * T + t];
+        B[si * T + t] += acc * 1e12;
+      }
+    }
   }
   return B;
+}
+const TRI_RULES = {};
+function triRule(nd) {                 // 7-point degree-5 rule on each of nd^2 sub-triangles: barycentric b (3Q), weights w (sum 1)
+  if (TRI_RULES[nd]) return TRI_RULES[nd];
+  const D = [[1 / 3, 1 / 3, 1 / 3, 0.225], [0.0597158717, 0.4701420641, 0.4701420641, 0.1323941527],
+    [0.4701420641, 0.0597158717, 0.4701420641, 0.1323941527], [0.4701420641, 0.4701420641, 0.0597158717, 0.1323941527],
+    [0.7974269853, 0.1012865073, 0.1012865073, 0.1259391805], [0.1012865073, 0.7974269853, 0.1012865073, 0.1259391805],
+    [0.1012865073, 0.1012865073, 0.7974269853, 0.1259391805]];
+  const b = [], w = [], s = 1 / nd;
+  for (let i = 0; i < nd; i++) for (let j = 0; j < nd - i; j++) {
+    const subs = [[[i, j], [i + 1, j], [i, j + 1]]];
+    if (i + j < nd - 1) subs.push([[i + 1, j], [i + 1, j + 1], [i, j + 1]]);
+    for (const c of subs) for (const q of D) {
+      const u = (q[0] * c[0][0] + q[1] * c[1][0] + q[2] * c[2][0]) * s, v = (q[0] * c[0][1] + q[1] * c[1][1] + q[2] * c[2][1]) * s;
+      b.push(1 - u - v, u, v); w.push(q[3] / (nd * nd));
+    }
+  }
+  return (TRI_RULES[nd] = { b: Float64Array.from(b), w: Float64Array.from(w), Q: w.length });
+}
+function torsoGU(tor, n) {             // (S x r): secondary B along n per basis coefficient, at st.sensors (T/V)
+  const key = n.join(",") + "|" + st.sensors.map(p => p.map(x => x.toFixed(2)).join(",")).join(";");
+  if (tor.gCache.has(key)) return tor.gCache.get(key);
+  const S = st.sensors.length, N = tor.N, F = tor.F, geo = tor.geo, tri = tor.tris, r = tor.r, U = tor.U;
+  const G = new Float64Array(N), GU = new Float64Array(S * r);
+  for (let si = 0; si < S; si++) {
+    G.fill(0);
+    const sx = st.sensors[si][0] * 1e-3, sy = st.sensors[si][1] * 1e-3, sz = st.sensors[si][2] * 1e-3;
+    for (let f = 0; f < F; f++) {
+      const o = 14 * f, ex = geo[o + 13];
+      const cx = (geo[o] + geo[o + 3] + geo[o + 6]) / 3, cy = (geo[o + 1] + geo[o + 4] + geo[o + 7]) / 3, cz = (geo[o + 2] + geo[o + 5] + geo[o + 8]) / 3;
+      const dist = Math.hypot(sx - cx, sy - cy, sz - cz), R = triRule(dist < ex ? 8 : dist < 3 * ex ? 4 : 1);
+      const tx = geo[o + 9], ty = geo[o + 10], tz = geo[o + 11];
+      const ax = n[1] * tz - n[2] * ty, ay = n[2] * tx - n[0] * tz, az = n[0] * ty - n[1] * tx;   // (n_tri x R) . n = R . (n x n_tri)
+      let g1 = 0, g2 = 0, g3 = 0;
+      for (let q = 0; q < R.Q; q++) {
+        const l1 = R.b[3 * q], l2 = R.b[3 * q + 1], l3 = R.b[3 * q + 2];
+        const qx = sx - (l1 * geo[o] + l2 * geo[o + 3] + l3 * geo[o + 6]);
+        const qy = sy - (l1 * geo[o + 1] + l2 * geo[o + 4] + l3 * geo[o + 7]);
+        const qz = sz - (l1 * geo[o + 2] + l2 * geo[o + 5] + l3 * geo[o + 8]);
+        const r2 = qx * qx + qy * qy + qz * qz, k = (qx * ax + qy * ay + qz * az) / (r2 * Math.sqrt(r2)) * R.w[q];
+        g1 += k * l1; g2 += k * l2; g3 += k * l3;
+      }
+      const c = -1e-7 * tor.dsig[f] * geo[o + 12];
+      G[tri[3 * f]] += c * g1; G[tri[3 * f + 1]] += c * g2; G[tri[3 * f + 2]] += c * g3;
+    }
+    for (let i = 0; i < N; i++) { const gi = G[i]; if (gi === 0) continue; for (let k = 0; k < r; k++) GU[si * r + k] += gi * U[i * r + k]; }
+  }
+  if (tor.gCache.size > 24) tor.gCache.clear();
+  tor.gCache.set(key, GU);
+  return GU;
 }
 
 // ---------------------------------------------------------------- 12-lead ECG (pseudo-ECG, infinite medium, see physics/ecg.py)
@@ -987,10 +1101,21 @@ function ecgElectrodes(src) {
 function computeECG(src) { st.ecg = ecgOf(src); }
 function ecgOf(src) {
   if (!DATA.ecg || src.kind !== "sim") return null;
-  if (src.ecg) return src.ecg;
-  const V = src.s.n_vox, vox = src.vox, m = src.m, T = src.T, sc = src.s.m_scale / 32767;   // A m
-  const k = 1 / (4 * Math.PI * DATA.ecg.sigma) * 1e3, el = ecgElectrodes(src), phi = {};   // infinite medium, mV
-  for (const [name, [ex, ey, ez]] of Object.entries(el)) {
+  const { model, cond } = modelOf(src), ckey = model + "|" + cond;
+  src.ecgs = src.ecgs || {};
+  if (src.ecgs[ckey]) return (src.ecg = src.ecgs[ckey]);
+  const d = dipolesOf(src, model), V = d.V, vox = d.vox, m = d.m, T = src.T, sc = d.scale / 32767;   // A m
+  const k = 1 / (4 * Math.PI * DATA.ecg.sigma) * 1e3, phi = {};   // infinite medium, mV
+  let el = ecgElectrodes(src);
+  if (cond === "torso") {               // torso surface potentials at the electrode vertices
+    const tor = src.torso, C = src.phi[model], r = tor.r;
+    el = {};
+    for (const [name, idx] of Object.entries(tor.d.elec)) {
+      const p = new Float64Array(T);
+      for (let t = 0; t < T; t++) { let acc = 0; for (let j = 0; j < r; j++) acc += tor.U[idx * r + j] * C[j * T + t]; p[t] = acc * 1e3; }
+      phi[name] = p; el[name] = [tor.verts[3 * idx], tor.verts[3 * idx + 1], tor.verts[3 * idx + 2]];
+    }
+  } else for (const [name, [ex, ey, ez]] of Object.entries(el)) {
     const G = new Float64Array(V * 3);
     for (let v = 0; v < V; v++) {
       const rx = (ex - vox[3 * v]) * 1e-3, ry = (ey - vox[3 * v + 1]) * 1e-3, rz = (ez - vox[3 * v + 2]) * 1e-3;
@@ -1006,7 +1131,7 @@ function ecgOf(src) {
   L.I = f(t => la[t] - ra[t]); L.II = f(t => ll[t] - ra[t]); L.III = f(t => ll[t] - la[t]);
   L.aVR = f(t => ra[t] - (la[t] + ll[t]) / 2); L.aVL = f(t => la[t] - (ra[t] + ll[t]) / 2); L.aVF = f(t => ll[t] - (ra[t] + la[t]) / 2);
   for (const v of ["V1", "V2", "V3", "V4", "V5", "V6"]) L[v] = f(t => phi[v][t] - (ra[t] + la[t] + ll[t]) / 3);
-  src.ecg = { L, el };
+  src.ecg = src.ecgs[ckey] = { L, el };
   return src.ecg;
 }
 function drawECG() {
@@ -2080,7 +2205,11 @@ function presetDefaults() {
 function recompute() {
   if (!st.src) return;
   setLabels(); placeSensors(st.src); computeB(st.src); updateAnomNote(); drawAll();
-  const a = readArray();
+  const a = readArray(), mo = modelOf(st.src);
+  $("modelnote").textContent = st.src.kind !== "sim" ? "" : !st.src.torso
+    ? "Double layer and torso: available for the whole-heart and ventricle beats; this beat uses cardiomag's source on a flat chest."
+    : (mo.model === "edl" ? "Double layer: ECGSIM-style, on the myocardial surfaces, 40 mV step (k = 0.4), amplitude not fitted. " : "")
+      + (mo.cond === "torso" ? "Torso: synthetic, with lungs, no blood cavities; ECG read off the torso surface." : "");
   $("arraynote").textContent = st.src.kind === "meas"
     ? "Measured recording: sensor positions are the real layout, shown on the S1 chest for orientation; the array controls are fixed."
     : `${st.sensors.length} sensors, plane ${(st.sensors[0][2]).toFixed(0)} mm in front of the tissue centroid (${a.so} mm above the highest skin point under the array). Positions are relative to the heart centroid: x = patient's left, y = superior.`;
@@ -2128,6 +2257,9 @@ async function selectSource() {
   if (st.src.kind === "meas") { st.t = Math.max(0, st.src.s.t_ms.indexOf(st.src.s.p_onset - (st.src.s.p_onset % 2))); $("time").value = st.t; }
   $("title3d").innerHTML = st.src.kind === "sim" ? `${st.src.s.title} <span class="pill">${st.src.s.label}</span>` : st.src.s.title;
   for (const id of ["preset", "cx", "cy", "so", "rot", "comp"]) $(id).disabled = st.src.kind === "meas";
+  const hasT = !!(st.src.kind === "sim" && st.src.torso);   // show the model actually used; keep the user's choice
+  $("srcmodel").value = hasT ? st.userModel.model : "vol"; $("cond").value = hasT ? st.userModel.cond : "flat";
+  for (const id of ["srcmodel", "cond"]) $(id).disabled = !hasT;
   presetDefaults(); recompute();
   $("loading").style.display = "none";
 }
@@ -2177,6 +2309,9 @@ function init() {
   $("time").oninput = e => { st.t = +e.target.value; drawAll(); };
   $("play").onclick = () => { st.playing = !st.playing; $("play").textContent = st.playing ? "❚❚" : "▶"; if (st.playing) tick(); };
   for (const id of ["nx", "ny", "sp", "cx", "cy", "so", "rot", "comp"]) $(id).oninput = () => recompute();
+  for (const id of ["srcmodel", "cond"]) $(id).onchange = () => {
+    st.userModel = { model: $("srcmodel").value, cond: $("cond").value }; recompute();
+  };
   $("noise").oninput = () => { setLabels(); addNoise(st.src); updateAnomNote(); drawAll(); };
   $("preset").onchange = () => { presetDefaults(); recompute(); };
   $("reset").onclick = () => { presetDefaults(); recompute(); };
