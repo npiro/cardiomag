@@ -1,0 +1,58 @@
+{
+ "mne_unet": {
+  "file": "mne_unet.onnx",
+  "array_range": null,
+  "check_rel_err": 4.454774170881137e-06
+ },
+ "unrolled": {
+  "file": "unrolled.onnx",
+  "array_range": null,
+  "check_rel_err": 3.224690317438217e-06
+ },
+ "mne_unet_ra": {
+  "file": "mne_unet_ra.onnx",
+  "array_range": {
+   "n": [
+    4,
+    12
+   ],
+   "spacing_mm": [
+    10.0,
+    40.0
+   ],
+   "standoff_mm": [
+    5.0,
+    40.0
+   ],
+   "shift_mm": 50.0,
+   "centre_mm": [
+    -20.0,
+    15.0
+   ]
+  },
+  "check_rel_err": 2.281425167893758e-06
+ },
+ "unrolled_ra": {
+  "file": "unrolled_ra.onnx",
+  "array_range": {
+   "n": [
+    4,
+    12
+   ],
+   "spacing_mm": [
+    10.0,
+    40.0
+   ],
+   "standoff_mm": [
+    5.0,
+    40.0
+   ],
+   "shift_mm": 50.0,
+   "centre_mm": [
+    -20.0,
+    15.0
+   ]
+  },
+  "check_rel_err": 2.5595152237656293e-06
+ }
+}
